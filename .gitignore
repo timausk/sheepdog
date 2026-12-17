@@ -1,0 +1,12 @@
+.DS_Store
+
+# Local only: backups, notes, runtime state, vendored third-party skills
+.backup/
+.local/
+state/
+.agents/
+skills-lock.json
+
+# Live personal config, until checked for personal content
+shared/
+opencode.json
