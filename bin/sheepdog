@@ -1,0 +1,6 @@
+#!/bin/sh
+# Thin wrapper: resolves symlinks so bin/sheepdog can be linked onto PATH.
+here=$(dirname "$(readlink -f "$0")")
+exec deno run --quiet --config "$here/../deno.json" \
+  --allow-read --allow-write --allow-env --allow-run \
+  "$here/../src/cli.ts" "$@"
