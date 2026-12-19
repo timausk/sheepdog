@@ -38,6 +38,12 @@ Run `sheepdog open` inside Herdr (or with `HERDR_SESSION` set) so it targets the
 deno task check   # format check, lint, type check, tests
 ```
 
+Enable the pre-commit hook once after cloning; it runs `deno task check` before every commit:
+
+```sh
+git config core.hooksPath .githooks
+```
+
 ## Licence
 
 [MIT](LICENSE)
