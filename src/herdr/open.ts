@@ -1,3 +1,6 @@
+// Herdr/OpenCode integration for opening a project's workspace and Lead agent. Reuses valid
+// workspace, pane and session state, respecting Herdr's socket-scoped resources and OpenCode's
+// session-creation requirements.
 import type { Project } from "../project/config.ts";
 import type { Runner } from "../run.ts";
 import type { WorkspaceMapping } from "./state.ts";
@@ -40,10 +43,7 @@ export async function herdrSocket(run: Runner): Promise<string> {
   return socket.trim();
 }
 
-/**
- * Creates or reuses the project's workspace and Lead pane. If no Lead runs there, resumes the
- * recorded Lead session, or creates a new one only if that session no longer exists.
- */
+/** Opens or reuses the project's workspace and Lead, resuming its recorded session when possible. */
 export async function openLead(
   project: Project,
   { dataDir, run }: { dataDir: string; run: Runner },
@@ -66,19 +66,29 @@ export async function openLead(
   return { ...mapping, lead };
 }
 
-/** Reuses the known workspace and its Lead pane, creating whichever is gone. */
 async function ensureLeadPane(
   project: Project,
   known: WorkspaceMapping | undefined,
   run: Runner,
 ): Promise<Pick<WorkspaceMapping, "workspace_id" | "lead_pane_id">> {
-  if (!known || !await herdr(run, ["workspace", "get", known.workspace_id])) {
+  if (
+    !known || !await workspaceHasProjectLabel(known.workspace_id, project, run)
+  ) {
     return await createWorkspace(project, run);
   }
   const ws = known.workspace_id;
   const pane = await paneInWorkspace(known.lead_pane_id, ws, run) ??
     await createLeadTab(project, ws, run);
   return { workspace_id: ws, lead_pane_id: pane };
+}
+
+async function workspaceHasProjectLabel(
+  ws: string,
+  project: Project,
+  run: Runner,
+): Promise<boolean> {
+  const info = await herdr(run, ["workspace", "get", ws]);
+  return info?.workspace?.label === project.id;
 }
 
 async function createWorkspace(
@@ -143,7 +153,6 @@ async function adoptRunningLead(
   return true;
 }
 
-/** Starts the Lead on the recorded session if OpenCode still has it, else on a new session. */
 async function resumeOrStartLead(
   project: Project,
   mapping: WorkspaceMapping,
@@ -179,7 +188,7 @@ async function createLeadSession(
   let sid;
   try {
     sid = JSON.parse(created.stdout).data.id;
-  } catch { /* reported below */ }
+  } catch { /* Parse failures share the command-error report below. */ }
   if (created.code !== 0 || typeof sid !== "string") {
     throw new Error(
       `Cannot create OpenCode session: ${

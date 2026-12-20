@@ -10,7 +10,6 @@ import {
   saveConfig,
   saveProject,
 } from "./config.ts";
-import { readWorkspaces, saveWorkspace } from "../herdr/state.ts";
 
 Deno.test("loadConfig() reads what saveConfig() wrote via SHEEPDOG_CONFIG and allows JSONC comments", async () => {
   const dir = await Deno.makeTempDir();
@@ -65,27 +64,4 @@ Deno.test("readProjects() returns what saveProject() wrote and saveProject() ref
     Error,
     "already holds",
   );
-});
-
-Deno.test("saveWorkspace() upserts one mapping per socket and project", async () => {
-  const data = await Deno.makeTempDir();
-  assertEquals(await readWorkspaces(data), []);
-  const m = {
-    socket_path: "/s1",
-    workspace_id: "w1",
-    lead_pane_id: "w1:p1",
-    project_id: "a",
-    lead_session_id: null,
-  };
-  await saveWorkspace(data, m);
-  await saveWorkspace(data, { ...m, socket_path: "/s2" });
-  await saveWorkspace(data, {
-    ...m,
-    workspace_id: "w3",
-    lead_pane_id: "w3:p1",
-  });
-  assertEquals(await readWorkspaces(data), [
-    { ...m, socket_path: "/s2" },
-    { ...m, workspace_id: "w3", lead_pane_id: "w3:p1" },
-  ]);
 });

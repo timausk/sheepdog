@@ -16,7 +16,7 @@ const PROJECT: Project = {
 /** Minimal fake Herdr server: workspaces, panes and agents keyed by id. */
 function fakeHerdr() {
   const state = {
-    workspaces: new Set<string>(),
+    workspaces: new Map<string, string>(), // id → label
     panes: new Map<string, string>(),
     agents: new Map<string, string>(), // pane → OpenCode session
     sessions: new Set<string>(),
@@ -46,7 +46,9 @@ function fakeHerdr() {
     }
     if (a === "status") return raw("status: running\nsocket: /sock\n");
     if (a === "workspace" && b === "get") {
-      return state.workspaces.has(id) ? ok({}) : notFound();
+      return state.workspaces.has(id)
+        ? ok({ workspace: { label: state.workspaces.get(id) } })
+        : notFound();
     }
     if (a === "pane" && b === "get") {
       return state.panes.has(id)
@@ -61,7 +63,7 @@ function fakeHerdr() {
     }
     if (a === "workspace" && b === "create") {
       const ws = `w${state.workspaces.size + 1}`;
-      state.workspaces.add(ws);
+      state.workspaces.set(ws, args[args.indexOf("--label") + 1]);
       state.panes.set(`${ws}:p1`, ws);
       return ok({
         workspace: { workspace_id: ws },
@@ -137,4 +139,17 @@ Deno.test("openLead() resumes the recorded Lead session, creating one only if it
   const fresh = await openLead(PROJECT, { dataDir: data, run });
   assertEquals([fresh.lead, fresh.lead_session_id], ["started", "ses_2"]);
   assertEquals((await readWorkspaces(data))[0].lead_session_id, "ses_2");
+});
+
+Deno.test("openLead() does not reuse a workspace whose label belongs to another project", async () => {
+  const data = await Deno.makeTempDir();
+  const { state, run } = fakeHerdr();
+  await openLead(PROJECT, { dataDir: data, run });
+
+  state.workspaces.set("w1", "other/project"); // id recycled by another workspace
+  const m = await openLead(PROJECT, { dataDir: data, run });
+  assertEquals([m.workspace_id, m.lead_pane_id], ["w2", "w2:p1"]);
+  assertEquals((await readWorkspaces(data)).map((w) => w.workspace_id), [
+    "w2",
+  ]);
 });
