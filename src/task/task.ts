@@ -1,8 +1,8 @@
-// Persistent task lifecycle and transition state machine. Transition snapshots and sequence
-// numbers let the worker-event consumer reject stale events and resolve concurrent updates
-// without Herdr/OpenCode calls.
+// Persistent task lifecycle: one status.json per task under the XDG state dir, written by the
+// Lead. Rejects illegal moves and reusing a worker pane across open tasks.
 import { join } from "@std/path";
-import { createJson, readJsonc, writeJson } from "../json.ts";
+import { readJsonc, writeJson } from "../json.ts";
+import { stateDir } from "../project/config.ts";
 
 /** Lifecycle of a task; `blocked` can be entered from any state but `done`. */
 export type TaskState =
@@ -26,25 +26,16 @@ export const TRANSITIONS: Record<TaskState, TaskState[]> = {
 /** Herdr pane a worker runs in; pane ids repeat across Herdr sessions, so the socket is part of it. */
 export type Worker = { socket_path: string; pane_id: string };
 
-/** A state change; `seq` counts transitions, so events from an older phase can be told apart. */
-export type Transition = {
-  seq: number;
-  from: TaskState | null;
-  to: TaskState;
-  at: string;
-};
-
-/** Current task state, copied from its latest transition snapshot. */
+/** Current task state, stored in `tasks/<id>/status.json`. */
 export type Task = {
   id: string;
   project_id: string;
   state: TaskState;
-  /** Unique completion marker the worker must write into `impl.md`. */
-  marker: string;
+  /** Review round, starting at 1; the Lead bumps it for each fix round. */
+  round: number;
+  worker: Worker | null;
   created_at: string;
   updated_at: string;
-  last_transition: Transition;
-  worker: Worker | null;
 };
 
 /** Result of `transitionTask()`: the updated task, or why the change was refused. */
@@ -53,8 +44,8 @@ export type TransitionResult =
   | { ok: false; reason: string; task: Task };
 
 /** Directory holding a task's status and artefacts. */
-export function taskDir(dataDir: string, id: string): string {
-  return join(dataDir, "tasks", id);
+export function taskDir(id: string): string {
+  return join(stateDir(), "tasks", id);
 }
 
 /** `T-YYYYMMDD-HHMM-<name>` in local time; name is lowercase letters, digits and dashes. */
@@ -71,9 +62,8 @@ export function taskId(name: string, now = new Date()): string {
   return `T-${date}-${p(now.getHours())}${p(now.getMinutes())}-${name}`;
 }
 
-/** Creates a `queued` task with a fresh marker; refuses an id that already exists. */
+/** Creates a `queued` task; refuses an id that already exists. */
 export async function createTask(
-  dataDir: string,
   { name, project_id, now = new Date() }: {
     name: string;
     project_id: string;
@@ -81,28 +71,26 @@ export async function createTask(
   },
 ): Promise<Task> {
   const id = taskId(name, now);
-  await claimTaskDir(dataDir, id);
+  await claimTaskDir(id);
   const at = now.toISOString();
   const task: Task = {
     id,
     project_id,
     state: "queued",
-    marker: `DONE ${id} ${crypto.randomUUID().slice(0, 8)}`,
+    round: 1,
+    worker: null,
     created_at: at,
     updated_at: at,
-    last_transition: { seq: 0, from: null, to: "queued", at },
-    worker: null,
   };
-  await createJson(snapshotPath(dataDir, task), task);
-  await syncStatus(dataDir, id);
+  await writeJson(statusPath(id), task);
   return task;
 }
 
 /** Creates the task directory; failing if it exists makes the id claim atomic. */
-async function claimTaskDir(dataDir: string, id: string): Promise<void> {
-  await Deno.mkdir(join(dataDir, "tasks"), { recursive: true });
+async function claimTaskDir(id: string): Promise<void> {
+  await Deno.mkdir(join(stateDir(), "tasks"), { recursive: true });
   try {
-    await Deno.mkdir(taskDir(dataDir, id));
+    await Deno.mkdir(taskDir(id));
   } catch (e) {
     if (e instanceof Deno.errors.AlreadyExists) {
       throw new Error(`Cannot create task "${id}": it already exists`);
@@ -111,46 +99,31 @@ async function claimTaskDir(dataDir: string, id: string): Promise<void> {
   }
 }
 
-function snapshotPath(dataDir: string, task: Task): string {
-  const seq = String(task.last_transition.seq).padStart(6, "0");
-  return join(taskDir(dataDir, task.id), "transitions", `${seq}.json`);
+function statusPath(id: string): string {
+  return join(taskDir(id), "status.json");
 }
 
-/**
- * Copies the latest snapshot to `status.json`, repeating until no newer snapshot appeared
- * meanwhile, so a slow writer cannot leave an older state there.
- */
-async function syncStatus(dataDir: string, id: string): Promise<void> {
-  for (;;) {
-    const latest = await readTask(dataDir, id);
-    await writeJson(join(taskDir(dataDir, id), "status.json"), latest);
-    const again = await readTask(dataDir, id);
-    if (again.last_transition.seq === latest.last_transition.seq) return;
-  }
-}
-
-/** Reads one task's current state (its latest snapshot); throws NotFound if it does not exist. */
-export async function readTask(dataDir: string, id: string): Promise<Task> {
-  const dir = join(taskDir(dataDir, id), "transitions");
-  let latest = "";
-  for await (const f of Deno.readDir(dir)) {
-    if (f.isFile && /^\d+\.json$/.test(f.name) && f.name > latest) {
-      latest = f.name;
+/** Reads one task's state; throws NotFound if it does not exist. */
+export async function readTask(id: string): Promise<Task> {
+  try {
+    return await readJsonc(statusPath(id)) as Task;
+  } catch (e) {
+    if (e instanceof Deno.errors.NotFound) {
+      throw new Deno.errors.NotFound(
+        `Cannot read task "${id}": no status.json`,
+      );
     }
+    throw e;
   }
-  if (!latest) {
-    throw new Deno.errors.NotFound(`Cannot read task "${id}": no snapshot`);
-  }
-  return await readJsonc(join(dir, latest)) as Task;
 }
 
-/** Every task with at least one snapshot, sorted by id. No tasks = `[]`. */
-export async function listTasks(dataDir: string): Promise<Task[]> {
+/** Every task with a status.json, sorted by id. No tasks = `[]`. */
+export async function listTasks(): Promise<Task[]> {
   const tasks: Task[] = [];
   try {
-    for await (const d of Deno.readDir(join(dataDir, "tasks"))) {
+    for await (const d of Deno.readDir(join(stateDir(), "tasks"))) {
       if (d.isDirectory) {
-        const task = await readTask(dataDir, d.name).catch(notFoundAsNull);
+        const task = await readTask(d.name).catch(notFoundAsNull);
         if (task) tasks.push(task);
       }
     }
@@ -165,51 +138,54 @@ function notFoundAsNull(e: unknown): null {
   throw e;
 }
 
-/** Applies a legal transition, refusing stale `seq` guards and concurrent claims on the next seq. */
+/** Applies a legal transition, refusing worker panes already assigned to another open task. */
 export async function transitionTask(
-  dataDir: string,
-  { id, to, seq, worker, now = new Date() }: {
-    id: string;
+  id: string,
+  { to, worker, round, now = new Date() }: {
     to: TaskState;
-    seq?: number;
     worker?: Worker;
+    round?: number;
     now?: Date;
   },
 ): Promise<TransitionResult> {
-  const task = await readTask(dataDir, id);
-  const refused = refusal(task, to, seq);
-  if (refused) return { ok: false, reason: refused, task };
-  const at = now.toISOString();
+  const task = await readTask(id);
+  if (!TRANSITIONS[task.state].includes(to)) {
+    return {
+      ok: false,
+      reason: `Illegal transition for "${task.id}": ${task.state} → ${to}`,
+      task,
+    };
+  }
+  if (worker) {
+    const conflict = await workerConflict(task.id, worker);
+    if (conflict) {
+      return {
+        ok: false,
+        reason:
+          `Cannot assign worker ${worker.pane_id} on ${worker.socket_path} to "${task.id}": already used by open task "${conflict.id}"`,
+        task,
+      };
+    }
+  }
   const next: Task = {
     ...task,
     state: to,
-    updated_at: at,
-    last_transition: {
-      seq: task.last_transition.seq + 1,
-      from: task.state,
-      to,
-      at,
-    },
+    round: round ?? task.round,
+    updated_at: now.toISOString(),
     worker: worker ?? task.worker,
   };
-  if (!await createJson(snapshotPath(dataDir, next), next)) {
-    return {
-      ok: false,
-      reason:
-        `Concurrent transition for "${id}": seq ${next.last_transition.seq} is taken`,
-      task: await readTask(dataDir, id),
-    };
-  }
-  await syncStatus(dataDir, id);
+  await writeJson(statusPath(task.id), next);
   return { ok: true, task: next };
 }
 
-function refusal(task: Task, to: TaskState, seq?: number): string | null {
-  if (seq !== undefined && seq !== task.last_transition.seq) {
-    return `Stale transition for "${task.id}": expected seq ${seq}, task is at ${task.last_transition.seq}`;
-  }
-  if (!TRANSITIONS[task.state].includes(to)) {
-    return `Illegal transition for "${task.id}": ${task.state} → ${to}`;
-  }
-  return null;
+async function workerConflict(
+  taskId: string,
+  worker: Worker,
+): Promise<Task | null> {
+  const tasks = await listTasks();
+  return tasks.find((t) =>
+    t.id !== taskId && t.state !== "done" && t.worker !== null &&
+    t.worker.socket_path === worker.socket_path &&
+    t.worker.pane_id === worker.pane_id
+  ) ?? null;
 }

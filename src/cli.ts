@@ -5,15 +5,15 @@ import { format, lessThan, parse, tryParse } from "@std/semver";
 import type { Config, Project, Role } from "./project/config.ts";
 import {
   configPath,
-  DATA_SUBDIRS,
-  defaultDataDir,
   loadConfig,
+  projectsDir,
   readProjects,
   ROLES,
   saveConfig,
   saveProject,
+  stateDir,
 } from "./project/config.ts";
-import { assignId, locate, resolveProject } from "./project/identity.ts";
+import { projectName, resolveProject } from "./project/identity.ts";
 import { openLead } from "./herdr/open.ts";
 import type { Runner } from "./run.ts";
 import { run } from "./run.ts";
@@ -21,11 +21,12 @@ import { run } from "./run.ts";
 const HERDR_MIN_VERSION = "0.9.5"; // version the wake-up spike was verified on
 
 const USAGE = `usage:
-  sheepdog setup                 create private storage and verify Herdr/OpenCode (safe to re-run)
+  sheepdog setup                 create config and verify Herdr/OpenCode (safe to re-run)
   sheepdog project add <path>    register an existing directory as a project
   sheepdog open <project>        open the project's Herdr workspace and start its Lead
 
-env: SHEEPDOG_CONFIG overrides the config file path (default ${configPath()})`;
+env: SHEEPDOG_CONFIG overrides the config file path (default ${configPath()})
+     SHEEPDOG_STATE overrides the state directory (default ${stateDir()})`;
 
 async function main(args: string[]): Promise<number> {
   const [cmd, sub, arg] = args;
@@ -40,9 +41,9 @@ async function main(args: string[]): Promise<number> {
 
 async function setup(): Promise<number> {
   const old = await readConfigIfAny();
-  const storage = await askStorage(old);
-  await initDataDir(storage.dataDir);
-  await saveStorage(storage, old);
+  const root = await askRoot(old);
+  await createStorageDirs();
+  await saveStorage(root, old);
 
   // STEP 3: link the global Herdr plugin here (idempotent `herdr plugin link <repo>/plugin`).
 
@@ -54,22 +55,17 @@ async function readConfigIfAny(): Promise<Config | null> {
   return exists ? await loadConfig() : null;
 }
 
-type Storage = { root: string; dataDir: string };
-
-async function askStorage(old: Config | null): Promise<Storage> {
-  const root = expand(
+async function askRoot(old: Config | null): Promise<string> {
+  const entered = expand(
     await ask(
       "Project root directory",
       old?.project_roots[0] ?? await suggestRoot(),
     ),
   );
-  if (!await isDir(root)) {
-    throw new Error(`Cannot use project root "${root}": not a directory`);
+  if (!await isDir(entered)) {
+    throw new Error(`Cannot use project root "${entered}": not a directory`);
   }
-  const dataDir = expand(
-    await ask("Private data directory", old?.data_dir ?? defaultDataDir(root)),
-  );
-  return { root, dataDir };
+  return await Deno.realPath(entered);
 }
 
 async function isDir(path: string): Promise<boolean> {
@@ -105,34 +101,20 @@ async function suggestRoot(): Promise<string> {
   return home;
 }
 
-/** Creates the data subdirectories and makes the data directory its own git repo. */
-async function initDataDir(dataDir: string): Promise<void> {
-  for (const sub of DATA_SUBDIRS) {
-    await Deno.mkdir(join(dataDir, sub), { recursive: true });
+async function createStorageDirs(): Promise<void> {
+  await Deno.mkdir(projectsDir(), { recursive: true });
+  for (const sub of ["tasks", "state"]) {
+    await Deno.mkdir(join(stateDir(), sub), { recursive: true });
   }
-  await ensureGitRepo(dataDir);
-}
-
-async function ensureGitRepo(dir: string): Promise<void> {
-  const top = await run("git", ["-C", dir, "rev-parse", "--show-toplevel"]);
-  if (top.code === 0 && top.stdout.trim() === await Deno.realPath(dir)) return;
-  const init = await run("git", ["init", "--quiet", dir]);
-  if (init.code !== 0) {
-    throw new Error(
-      `Cannot initialise git repo "${dir}": ${init.stderr.trim()}`,
-    );
-  }
-  console.log(`initialised git repo in ${dir} (no remote)`);
 }
 
 /** Saves the config with the chosen root first, keeping previously known roots. */
-async function saveStorage(
-  { root, dataDir }: Storage,
-  old: Config | null,
-): Promise<void> {
+async function saveStorage(root: string, old: Config | null): Promise<void> {
   const roots = [root, ...(old?.project_roots ?? []).filter((r) => r !== root)];
-  await saveConfig({ data_dir: dataDir, project_roots: roots });
-  console.log(`config: ${configPath()}\ndata:   ${dataDir}`);
+  await saveConfig({ project_roots: roots });
+  console.log(
+    `config: ${configPath()}\nprojects: ${projectsDir()}\nstate: ${stateDir()}`,
+  );
 }
 
 function reportProblems(problems: string[]): number {
@@ -192,22 +174,21 @@ async function projectAdd(dir: string | undefined): Promise<Project> {
   if (!await isDir(dir)) {
     throw new Error(`Cannot add project "${dir}": not a directory`);
   }
-  const { data_dir } = await loadConfig();
-  const projects = await readProjects(data_dir);
-  const loc = await locate(dir, run);
-  const old = projects.find((p) => p.path === loc.path);
-  const id = old?.id ?? await assignId(loc, { projects, run });
-  console.log(`project id: ${id}`);
+  const config = await loadConfig();
+  const projects = await readProjects();
+  const path = await Deno.realPath(dir);
+  const old = projects.find((p) => p.id === path);
+  const name = old?.name ?? projectName(path, config.project_roots);
+  console.log(`project: ${name} (${path})`);
 
   const project: Project = {
-    id,
-    path: loc.path,
-    aliases: old?.aliases ?? [],
+    id: path,
+    name,
     checks: await askChecks(old?.checks),
     models: await pickModels(old),
     tracker: null,
   };
-  console.log(`registered ${id}: ${await saveProject(data_dir, project)}`);
+  console.log(`registered ${name}: ${await saveProject(project)}`);
   return project;
 }
 
@@ -267,15 +248,14 @@ async function open(query: string | undefined): Promise<void> {
   if (!query) {
     throw new Error("Missing project: usage is `sheepdog open <project>`");
   }
-  const { data_dir } = await loadConfig();
-  const projects = await readProjects(data_dir);
+  const projects = await readProjects();
   const project = await pickProject(query, { projects, ask, add: projectAdd });
   if (!project) return;
 
-  const m = await openLead(project, { dataDir: data_dir, run });
+  const m = await openLead(project, { run });
   const lead = describeLead(project, m);
   console.log(
-    `${project.id}: workspace ${m.workspace_id}, Lead pane ${m.lead_pane_id} (${lead})`,
+    `${project.name}: workspace ${m.workspace_id}, Lead pane ${m.lead_pane_id} (${lead})`,
   );
 }
 
@@ -301,7 +281,7 @@ export async function pickProject(
   if (await isDir(query)) {
     return await projectAtPath(query, { projects, ask, add });
   }
-  const known = projects.map((p) => `"${p.id}"`).join(", ") || "none";
+  const known = projects.map((p) => `"${p.name}"`).join(", ") || "none";
   throw new Error(`Unknown project "${query}": known projects are ${known}`);
 }
 
@@ -310,7 +290,7 @@ async function askCandidate(
   candidates: Project[],
   ask: Ask,
 ): Promise<Project> {
-  candidates.forEach((p, i) => console.log(`${i + 1}  ${p.id}`));
+  candidates.forEach((p, i) => console.log(`${i + 1}  ${p.name}`));
   const answer = await ask(`Which "${query}"?`);
   const project = candidates[Number(answer) - 1];
   if (!project) {
@@ -329,7 +309,7 @@ async function projectAtPath(
   },
 ): Promise<Project | null> {
   const path = await Deno.realPath(dir);
-  const registered = projects.find((p) => p.path === path);
+  const registered = projects.find((p) => p.id === path);
   if (registered) return registered;
   const yes = /^y/i.test(
     await ask(`${path} is not registered. Run \`project add\`? (y/n)`, "y"),

@@ -1,50 +1,49 @@
 import { assertEquals } from "@std/assert";
 import { join } from "@std/path";
-import { createTask, taskDir } from "./task.ts";
-import { outcomeForWorkerSignal, verifyCompletion } from "./verify.ts";
+import { taskDir } from "./task.ts";
+import {
+  outcomeForWorkerSignal,
+  parseVerdict,
+  verifyCompletion,
+} from "./verify.ts";
 
-async function setup() {
-  const data = await Deno.makeTempDir();
-  const task = await createTask(data, { name: "coder", project_id: "a" });
-  const impl = join(taskDir(data, task.id), "impl.md");
-  return { data, task, impl };
-}
-
-Deno.test("verifyCompletion() needs impl.md containing the task's own marker", async () => {
-  const { data, task, impl } = await setup();
-  assertEquals(await verifyCompletion(data, task), {
-    complete: false,
+Deno.test("parseVerdict() reads the last non-empty line as done or blocked", () => {
+  assertEquals(parseVerdict("work\nverdict: done\n\n"), { outcome: "done" });
+  assertEquals(parseVerdict("verdict: blocked need the API key"), {
+    outcome: "blocked",
+    reason: "need the API key",
+  });
+  assertEquals(parseVerdict(null), {
+    outcome: null,
     reason: "missing impl.md",
   });
-
-  await Deno.writeTextFile(impl, "work done, no marker\n");
-  assertEquals((await verifyCompletion(data, task)).complete, false);
-
-  await Deno.writeTextFile(impl, `DONE ${task.id} deadbeef\n`); // wrong marker
-  assertEquals((await verifyCompletion(data, task)).complete, false);
-
-  await Deno.writeTextFile(impl, `summary\n${task.marker}\n`);
-  assertEquals(await verifyCompletion(data, task), { complete: true });
+  assertEquals(parseVerdict("verdict: done\nthen more work").outcome, null);
+  assertEquals(parseVerdict("verdict: blocked  \n"), {
+    outcome: "blocked",
+    reason: "no reason given",
+  });
+  assertEquals(parseVerdict("verdict: blockedx").outcome, null);
+  assertEquals(parseVerdict("").outcome, null);
 });
 
-Deno.test("outcomeForWorkerSignal() never completes on a bare settle, a blocked or a dead worker", async () => {
-  const { data, task, impl } = await setup();
-  assertEquals(
-    await outcomeForWorkerSignal(data, { task, signal: "settled" }),
-    null,
-  );
+Deno.test("outcomeForWorkerSignal() never completes blocked, dead or unverified workers", async () => {
+  const dir = await Deno.makeTempDir();
+  Deno.env.set("SHEEPDOG_STATE", dir);
+  try {
+    const id = "T-20261219-1455-coder";
+    await Deno.mkdir(taskDir(id), { recursive: true });
+    const impl = join(taskDir(id), "impl.md");
+    assertEquals((await verifyCompletion(id)).outcome, null);
+    assertEquals(await outcomeForWorkerSignal(id, "settled"), null);
 
-  await Deno.writeTextFile(impl, task.marker);
-  assertEquals(
-    await outcomeForWorkerSignal(data, { task, signal: "settled" }),
-    "complete",
-  );
-  assertEquals(
-    await outcomeForWorkerSignal(data, { task, signal: "blocked" }),
-    "blocked",
-  );
-  assertEquals(
-    await outcomeForWorkerSignal(data, { task, signal: "dead" }),
-    "blocked",
-  );
+    await Deno.writeTextFile(impl, "verdict: blocked missing key\n");
+    assertEquals(await outcomeForWorkerSignal(id, "settled"), "blocked");
+
+    await Deno.writeTextFile(impl, "verdict: done\n");
+    assertEquals(await outcomeForWorkerSignal(id, "settled"), "complete");
+    assertEquals(await outcomeForWorkerSignal(id, "blocked"), "blocked");
+    assertEquals(await outcomeForWorkerSignal(id, "dead"), "blocked");
+  } finally {
+    Deno.env.delete("SHEEPDOG_STATE");
+  }
 });
