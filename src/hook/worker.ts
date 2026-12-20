@@ -1,27 +1,24 @@
-// Pure routing from Herdr status events to worker signals. Socket plus pane identifies workers
-// because pane ids repeat across Herdr sessions.
+// Routes Herdr worker status events to the newest open task on the same socket and pane.
 import type { Task } from "../task/task.ts";
 import type { WorkerSignal } from "../task/verify.ts";
 
-/** A Herdr `pane.agent_status_changed` event plus the socket of the server that sent it. */
 export type StatusEvent = {
   socket_path: string;
   pane_id: string;
   agent_status: string;
 };
 
-/** What to do with a status event. */
 export type Route =
   | { action: "ignore"; reason: string }
-  | { action: "record"; task: Task; signal: Exclude<WorkerSignal, "dead"> };
+  | { action: "wake"; task: Task; signal: WorkerSignal };
 
-const SIGNALS: Record<string, Exclude<WorkerSignal, "dead">> = {
+const SIGNALS: Record<string, WorkerSignal> = {
   idle: "settled",
   done: "settled",
   blocked: "blocked",
 };
 
-/** Maps a status event to the open task on that socket + pane, or an ignore reason. */
+/** Maps a Herdr status to the newest open task on that socket + pane; unknown statuses are ignored. */
 export function routeEvent(
   event: StatusEvent,
   { tasks }: { tasks: Task[] },
@@ -32,8 +29,8 @@ export function routeEvent(
   }
   const task = openTaskForPane(event, tasks);
   return task
-    ? { action: "record", task, signal }
-    : { action: "ignore", reason: "unknown pane" };
+    ? { action: "wake", task, signal }
+    : { action: "ignore", reason: "no open task on this pane" };
 }
 
 function openTaskForPane(

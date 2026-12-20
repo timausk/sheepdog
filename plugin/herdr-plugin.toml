@@ -1,0 +1,13 @@
+id = "sheepdog.hook"
+name = "Sheepdog hook"
+version = "0.1.0"
+min_herdr_version = "0.9.5"
+description = "Route Herdr worker status events to Sheepdog and wake the Lead"
+platforms = ["macos"]
+
+[[startup]]
+command = ["sh", "hook.sh"]
+
+[[events]]
+on = "pane.agent_status_changed"
+command = ["sh", "hook.sh"]

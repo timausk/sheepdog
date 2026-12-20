@@ -1,5 +1,6 @@
+// The `sheepdog` command line: setup, project add, open and the internal hook. Only this file prints.
 import { TextLineStream } from "@std/streams";
-import { join, resolve } from "@std/path";
+import { dirname, fromFileUrl, join, resolve } from "@std/path";
 import type { SemVer } from "@std/semver";
 import { format, lessThan, parse, tryParse } from "@std/semver";
 import type { Config, Project, Role } from "./project/config.ts";
@@ -13,17 +14,23 @@ import {
   saveProject,
   stateDir,
 } from "./project/config.ts";
+import type { Resume } from "./hook/resume.ts";
 import { projectName, resolveProject } from "./project/identity.ts";
 import { openLead } from "./herdr/open.ts";
+import { ensurePluginLinked, PLUGIN_ID } from "./herdr/plugin.ts";
+import { hook } from "./hook/hook.ts";
+import { resumeProject } from "./hook/resume.ts";
 import type { Runner } from "./run.ts";
 import { run } from "./run.ts";
 
 const HERDR_MIN_VERSION = "0.9.5"; // version the wake-up spike was verified on
+const PLUGIN_DIR = resolve(dirname(fromFileUrl(import.meta.url)), "../plugin");
 
 const USAGE = `usage:
   sheepdog setup                 create config and verify Herdr/OpenCode (safe to re-run)
   sheepdog project add <path>    register an existing directory as a project
   sheepdog open <project>        open the project's Herdr workspace and start its Lead
+  sheepdog hook                  internal: run a Herdr plugin hook
 
 env: SHEEPDOG_CONFIG overrides the config file path (default ${configPath()})
      SHEEPDOG_STATE overrides the state directory (default ${stateDir()})`;
@@ -35,9 +42,12 @@ async function main(args: string[]): Promise<number> {
     return await projectAdd(arg).then(() => 0);
   }
   if (cmd === "open") return await open(sub).then(() => 0);
+  if (cmd === "hook") return await hook();
   console.log(USAGE);
   return cmd && !["-h", "--help", "help"].includes(cmd) ? 2 : 0;
 }
+
+// setup
 
 async function setup(): Promise<number> {
   const old = await readConfigIfAny();
@@ -45,9 +55,9 @@ async function setup(): Promise<number> {
   await createStorageDirs();
   await saveStorage(root, old);
 
-  // STEP 3: link the global Herdr plugin here (idempotent `herdr plugin link <repo>/plugin`).
-
-  return reportProblems(await verifyIntegrations());
+  const result = await setupPluginLink(run, { pluginDir: PLUGIN_DIR });
+  console.log(result.message);
+  return reportProblems(result.problems);
 }
 
 async function readConfigIfAny(): Promise<Config | null> {
@@ -108,7 +118,7 @@ async function createStorageDirs(): Promise<void> {
   }
 }
 
-/** Saves the config with the chosen root first, keeping previously known roots. */
+/** The chosen root goes first; previously known roots are kept after it. */
 async function saveStorage(root: string, old: Config | null): Promise<void> {
   const roots = [root, ...(old?.project_roots ?? []).filter((r) => r !== root)];
   await saveConfig({ project_roots: roots });
@@ -123,16 +133,35 @@ function reportProblems(problems: string[]): number {
   return problems.length ? 1 : 0;
 }
 
-/** Reports problems only; never installs or updates integrations. */
-async function verifyIntegrations(): Promise<string[]> {
-  const problems = await verifyHerdr(run);
-  if ((await run("opencode", ["--version"])).code !== 0) {
-    problems.push("Cannot find OpenCode: `opencode --version` failed");
+export async function setupPluginLink(
+  runner: Runner,
+  { pluginDir }: { pluginDir: string },
+): Promise<{ problems: string[]; message: string }> {
+  const integrations = await verifyIntegrations(runner);
+  const problems = [...integrations.herdr, ...integrations.opencode];
+  if (integrations.herdr.length > 0) {
+    return {
+      problems,
+      message: `skipped Herdr plugin link: ${integrations.herdr.join("; ")}`,
+    };
   }
-  return problems;
+  const plugin = await ensurePluginLinked(runner, { pluginDir });
+  const message = plugin.action === "linked"
+    ? `linked Herdr plugin ${PLUGIN_ID} at ${plugin.path}`
+    : `Herdr plugin ${PLUGIN_ID} already linked at ${plugin.path}`;
+  return { problems, message };
 }
 
-/** Herdr version and its OpenCode integration; the integration only if the version is readable. */
+async function verifyIntegrations(
+  runner: Runner,
+): Promise<{ herdr: string[]; opencode: string[] }> {
+  const herdr = await verifyHerdr(runner);
+  const opencode = (await runner("opencode", ["--version"])).code !== 0
+    ? ["Cannot find OpenCode: `opencode --version` failed"]
+    : [];
+  return { herdr, opencode };
+}
+
 export async function verifyHerdr(run: Runner): Promise<string[]> {
   const version = await run("herdr", ["--version"]);
   const found = version.code === 0 ? findVersion(version.stdout) : undefined;
@@ -149,7 +178,6 @@ export async function verifyHerdr(run: Runner): Promise<string[]> {
   return [...problems, ...await checkHerdrIntegration(run)];
 }
 
-/** The first x.y.z inside surrounding text, e.g. "herdr 0.9.5 (abc123)". */
 function findVersion(text: string): SemVer | undefined {
   const match = text.match(/\d+\.\d+\.\d+/);
   return match ? tryParse(match[0]) : undefined;
@@ -184,7 +212,7 @@ async function projectAdd(dir: string | undefined): Promise<Project> {
   const project: Project = {
     id: path,
     name,
-    checks: await askChecks(old?.checks),
+    checks: await askForChecksCommand(old?.checks),
     models: await pickModels(old),
     tracker: null,
   };
@@ -193,7 +221,7 @@ async function projectAdd(dir: string | undefined): Promise<Project> {
 }
 
 /** Asks until the answer is not empty. */
-async function askChecks(fallback?: string): Promise<string> {
+async function askForChecksCommand(fallback?: string): Promise<string> {
   let checks = "";
   while (!checks) {
     checks = await ask("Checks command (e.g. `just check`)", fallback);
@@ -211,7 +239,6 @@ async function pickModels(old?: Project): Promise<Record<Role, string>> {
   return picked;
 }
 
-/** Models from `opencode models`; none if the command fails. */
 async function listModels(): Promise<string[]> {
   const listed = await run("opencode", ["models"]);
   return listed.code === 0
@@ -220,14 +247,15 @@ async function listModels(): Promise<string[]> {
 }
 
 function printModels(models: string[]): void {
-  if (models.length) {
-    models.forEach((m, i) => console.log(`${String(i + 1).padStart(3)}  ${m}`));
-  } else {console.log(
+  if (!models.length) {
+    console.log(
       "no models detected via `opencode models`; enter provider/model manually",
-    );}
+    );
+    return;
+  }
+  models.forEach((m, i) => console.log(`${String(i + 1).padStart(3)}  ${m}`));
 }
 
-/** Asks until the answer is a listed number or a provider/model. */
 async function askModel(
   role: Role,
   models: string[],
@@ -244,6 +272,8 @@ async function askModel(
   }
 }
 
+// open
+
 async function open(query: string | undefined): Promise<void> {
   if (!query) {
     throw new Error("Missing project: usage is `sheepdog open <project>`");
@@ -257,14 +287,27 @@ async function open(query: string | undefined): Promise<void> {
   console.log(
     `${project.name}: workspace ${m.workspace_id}, Lead pane ${m.lead_pane_id} (${lead})`,
   );
+  printResume(await resumeProject(project, { pane: m.lead_pane_id, run }));
+}
+
+function printResume({ tasks, wakes }: Resume): void {
+  console.log(
+    `open tasks: ${
+      tasks.map((t) => `${t.id} (${t.state})`).join(", ") || "none"
+    }`,
+  );
+  for (const { task, wake } of wakes) {
+    console.log(
+      wake.ok
+        ? `woke the Lead for ${task.id}`
+        : `could not wake the Lead for ${task.id}: ${wake.reason}`,
+    );
+  }
 }
 
 type Ask = (question: string, fallback?: string) => Promise<string>;
 
-/**
- * Name → project for `open`: resolveProject, then ask among candidates, then treat the query as a
- * directory (registered path, else offer `add`). Null when the user declines `project add`.
- */
+/** Name → project for `open`; null when the user declines `project add`. */
 export async function pickProject(
   query: string,
   { projects, ask, add }: {
@@ -299,7 +342,6 @@ async function askCandidate(
   return project;
 }
 
-/** The project registered at the directory, else offers `project add`; null if declined. */
 async function projectAtPath(
   dir: string,
   { projects, ask, add }: {

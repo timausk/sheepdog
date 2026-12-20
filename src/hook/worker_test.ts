@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import type { Task } from "../task/task.ts";
-import { routeEvent } from "./route.ts";
+import { routeEvent } from "./worker.ts";
 
 function task(
   id: string,
@@ -25,17 +25,17 @@ const ctx = { tasks: [T1] };
 Deno.test("routeEvent() records idle, done and blocked from a known worker pane", () => {
   const ev = { socket_path: "/s1", pane_id: "w1:p2" };
   assertEquals(routeEvent({ ...ev, agent_status: "idle" }, ctx), {
-    action: "record",
+    action: "wake",
     task: T1,
     signal: "settled",
   });
   assertEquals(routeEvent({ ...ev, agent_status: "done" }, ctx), {
-    action: "record",
+    action: "wake",
     task: T1,
     signal: "settled",
   });
   assertEquals(routeEvent({ ...ev, agent_status: "blocked" }, ctx), {
-    action: "record",
+    action: "wake",
     task: T1,
     signal: "blocked",
   });
@@ -66,7 +66,7 @@ Deno.test("routeEvent() keys on socket and pane: the same pane id on another ser
       { socket_path: "/s2", pane_id: "w1:p1", agent_status: "done" },
       ctx2,
     ),
-    { action: "record", task: other, signal: "settled" },
+    { action: "wake", task: other, signal: "settled" },
   );
 });
 
@@ -78,7 +78,7 @@ Deno.test("routeEvent() skips done tasks and picks the latest open task on a reu
   const ev = { ...w, agent_status: "idle" };
   assertEquals(routeEvent(ev, { tasks: [old] }).action, "ignore");
   assertEquals(routeEvent(ev, { tasks: [old, fresh, blocked] }), {
-    action: "record",
+    action: "wake",
     task: fresh,
     signal: "settled",
   });

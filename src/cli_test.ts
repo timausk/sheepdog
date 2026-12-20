@@ -1,6 +1,6 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { join } from "@std/path";
-import { pickProject, verifyHerdr } from "./cli.ts";
+import { pickProject, setupPluginLink, verifyHerdr } from "./cli.ts";
 import type { Project } from "./project/config.ts";
 import type { Result, Runner } from "./run.ts";
 
@@ -116,4 +116,34 @@ Deno.test("verifyHerdr() accepts 0.9.5 and newer, rejects older and unreadable v
   assertEquals(await verifyHerdr(fakeHerdr({ stdout: "herdr dev\n" })), [
     "Cannot read Herdr version: herdr dev",
   ]);
+});
+
+Deno.test("setupPluginLink() reports missing Herdr and skips plugin link", async () => {
+  const calls: string[] = [];
+  const runner: Runner = (cmd, args) => {
+    calls.push(`${cmd} ${args.join(" ")}`);
+    if (cmd === "herdr") {
+      return Promise.resolve({
+        code: 127,
+        stdout: "",
+        stderr: 'Cannot find command "herdr"',
+      });
+    }
+    if (cmd === "opencode") {
+      return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+    }
+    return Promise.resolve({
+      code: 1,
+      stdout: "",
+      stderr: "unexpected command",
+    });
+  };
+  const pluginDir = await Deno.makeTempDir();
+
+  const result = await setupPluginLink(runner, { pluginDir });
+  assertEquals(result.problems, [
+    'Cannot read Herdr version: Cannot find command "herdr"',
+  ]);
+  assertEquals(result.message.startsWith("skipped Herdr plugin link:"), true);
+  assertEquals(calls.some((c) => c.includes("plugin link")), false);
 });

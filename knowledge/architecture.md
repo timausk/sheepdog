@@ -1,7 +1,7 @@
 ---
 type: architecture
 title: Architecture
-description: Modules, the injectable runner, routing, Deno tooling and Herdr/OpenCode gotchas.
+description: Modules, the injectable runner, the Herdr hook pipeline, Deno tooling and Herdr/OpenCode gotchas.
 ---
 
 # Architecture
@@ -10,46 +10,54 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 
 | Module | Role |
 |---|---|
-| `src/cli.ts` | argument dispatch, prompts (`ask()` reads stdin lines, so answers can be piped), `setup`, `project add`, `open` |
+| `src/cli.ts` | argument dispatch, prompts (`ask()` reads stdin lines, so answers can be piped), `setup`, `project add`, `open`, `hook` |
+| `plugin/` | Herdr plugin manifest (`sheepdog.hook`) and shim resolving the checkout's `bin/sheepdog hook` |
 | `src/project/config.ts` | config pointer, projects directory, state directory, project entries |
-| `src/json.ts` | shared JSON helpers: `readJsonc`, atomic `writeJson` |
 | `src/project/identity.ts` | project name rule and name resolution |
 | `src/task/task.ts` | task state machine: `createTask`, `readTask`, `listTasks`, `transitionTask` |
 | `src/task/verify.ts` | verdict-line check (`parseVerdict`, `verifyCompletion`) and `outcomeForWorkerSignal()` |
-| `src/inbox/route.ts` | pure routing of a Herdr status event to ignore/record (`routeEvent`) |
-| `src/herdr/open.ts` | Herdr helpers (`herdr()`) and `openLead()` |
+| `src/herdr/open.ts` | Herdr helpers (`herdr()`, `leadAgentName()`) and `openLead()` |
+| `src/herdr/plugin.ts` | `ensurePluginLinked()`: the `setup` link |
+| `src/hook/hook.ts` | `hook` subcommand: plugin env, worker status events, startup reconciliation |
+| `src/hook/worker.ts` | pure routing of a Herdr status event to the open task on that socket + pane |
+| `src/hook/wake.ts` | Lead wake via the OpenCode synthetic API |
+| `src/hook/resume.ts` | `open` redelivery of wakes for a project's open tasks |
+| `src/hook/log.ts` | append-only `hook.log` writer |
 | `src/run.ts` | `Runner`: every Herdr/OpenCode/git call goes through it; tests pass a fake |
 
-## Routing (core only)
+## Event pipeline
 
-The task, verify and routing modules make no Herdr/OpenCode calls. `routeEvent()` ignores any status but `idle`/`done`/`blocked` and panes of no open task; otherwise it maps the event to the most recently updated non-`done` task whose `worker` matches socket + pane. The Herdr plugin, hook and Lead wake are not built yet.
+`setup` links `plugin/` (`herdr plugin link <repo>/plugin`); the plugin runs `plugin/hook.sh` on `[[startup]]` and on `pane.agent_status_changed`, and the shim runs `../bin/sheepdog hook` from the checkout.
+
+- Status event: `routeEvent()` → `outcomeForWorkerSignal()` (verdict line) → wake. The hook never calls `transitionTask()`; the Lead (step 5) is the single writer of task state, including `coding → checks` and fix-loop moves.
+- Wake target: the project's workspace (label = project name) and its agent `lead-<workspace id>`; the live session comes from `herdr agent get <lead>`, else the project's newest `lead` session.
+- `hook.log` gets one line per routed task outcome and per failed wake or error; events with no open task, unknown statuses and other ignored events are not logged, because the plugin fires globally.
+- Startup: an open task on this socket whose worker pane is missing from `herdr agent list` is woken as blocked; startup agent status is restored metadata and never treated as completion.
+- `open`: after the Lead is running, lists the project's open tasks and re-posts the wake for each task whose `impl.md` already carries a verdict.
 
 Invariants:
-- Herdr status events carry no task id, so routing assigns an event to the newest open task on that socket + pane. A worker pane has at most one open (non-`done`) task; `transitionTask()` enforces this when a `worker` is assigned.
-- `review → done` is the Lead's decision and deliberately not gated by the verdict line; the verdict line only gates the worker's settled completion.
-
-## Deno tooling
-
-- `deno <cmd> --help` is authoritative; check it before guessing a flag. Add dependencies with `deno add jsr:@std/<pkg>` (std only, no npm); read an API with `deno doc jsr:@std/<pkg>`.
-- Grant scoped `--allow-*` permissions, never `-A`. More: [Deno for agents](https://deno.com/agents.md), [Deno skill](https://raw.githubusercontent.com/denoland/skills/main/skills/deno/SKILL.md) (ignore its npm/`package.json` advice).
+- Herdr status events carry no task id, so an event belongs to the newest open task on that socket + pane. `transitionTask()` enforces one open task per worker pane.
+- A Herdr `blocked` wakes the Lead with no verdict needed; every other wake needs the verdict line.
+- The wake id covers task, `round` and outcome, so a duplicate hook is swallowed while a fix round (`impl.md` renamed to `impl-<n>.md`, `round` bumped) produces a new one.
 
 ## Herdr and OpenCode gotchas
 
-- Herdr CLI prints results as JSON on stdout and errors as JSON on **stderr**. `herdr()` returns `null` for `*_not_found` and throws on any other error.
-- Herdr 0.9.5 JSON lives under `.result`: `workspace list` → `workspaces[].{workspace_id,label}`, `tab list` → `tabs[].{tab_id,label}`, `pane list` → `panes[].{pane_id,tab_id}`, `agent get` → `agent.{agent,pane_id,agent_session.value}`. Tab and pane ids carry the workspace prefix (`wC:t1`, `wC:p1`).
-- Herdr agent names: lowercase letter first, `[a-z0-9_-]`, max 32 chars. The Lead is named `lead-<workspace_id>`.
-- Herdr workspace ids increase within a server's lifetime (a closed `w1` is not reused). [Unverified] whether ids stay unique across a server restart.
-- OpenCode 2 TUI has no `--model` flag. The Lead's model is set by creating the session first (`opencode api post /api/session` with `agent: "lead"`, `model: {providerID, id}` and `location.directory`), then `herdr agent start <name> --kind opencode --pane <p> -- --session <sid> <dir>`.
+- Herdr CLI prints results as JSON on stdout and errors as JSON on **stderr**; 0.9.5 JSON lives under `.result`.
+- Agent names: lowercase letter first, `[a-z0-9_-]`, max 32 chars. The Lead is `lead-<workspace_id>`; tab and pane ids carry the workspace prefix (`wC:t1`, `wC:p1`).
+- Plugin commands run with the plugin directory as cwd, inherit the Herdr server's environment (including `PATH`, so the hook needs `deno` there), have no shell expansion, and get `HERDR_SOCKET_PATH`, `HERDR_BIN_PATH`, `HERDR_PLUGIN_EVENT` and `HERDR_PLUGIN_EVENT_JSON`.
+- `HERDR_PLUGIN_EVENT_JSON` carries no session id, so routing keys on socket + pane. `idle` arrives as `done` for an unseen pane, and `unknown` is noise.
+- The plugin is global to every Herdr session, and the hook has no way to tell which config the user runs it with: `SHEEPDOG_CONFIG`/`SHEEPDOG_STATE` come from the server's environment, so all sessions must agree or a stray session writes the same state.
+- `pane report-agent --state` accepts only `idle`, `working`, `blocked` and `unknown`; Herdr derives `done`. `agent start` needs an idle shell pane, so a throwaway worker is faked with `pane report-agent --source <id> --agent <label>`.
+- OpenCode 2 TUI has no `--model` flag: create the session first (`opencode api post /api/session` with `agent`, `model` and `location.directory`), then `herdr agent start <name> --kind opencode --pane <p> -- --session <sid> <dir>`.
 - `opencode api` handles service discovery and auth; raw HTTP to the service is 401.
-- `opencode api get "/api/session?directory=<path>"` returns `{data: […]}` newest first; the Lead session is the newest one with `agent: "lead"` and no `parentID`.
 
 ## `open` reuse logic
 
-`openLead()` derives everything from Herdr and OpenCode; there is no workspace mapping file:
 - Workspace = `herdr workspace list` entry whose `label` equals the project name; if none, create one with that label and rename its first tab `Lead`.
 - Running Lead = `herdr agent get lead-<workspace_id>` reporting an `opencode` agent; reuse it and its pane.
-- Otherwise the Lead pane is the first pane of the workspace's `Lead` tab (create that tab if missing). Resume the newest Lead session found for the project path via the OpenCode session list; only if none exists create a new session, then start `lead-<workspace_id>` on the Lead pane. The session follows the project, so it survives a closed workspace.
+- Otherwise the first pane of the workspace's `Lead` tab (create that tab if missing); resume the newest Lead session for the project path, else create one, then start the Lead agent there. The session follows the project, so it survives a closed workspace.
 
-Known risk: renaming a project workspace label by hand makes `open` create a new workspace.
-
-Name resolution for `open` lives in `pickProject()` (`src/cli.ts`, prompts and `project add` injected; tested in `src/cli_test.ts`) and `resolveProject()` (`src/project/identity.ts`).
+Known risks:
+- Renaming a project workspace label by hand makes `open` create a new workspace rather than reuse the renamed one.
+- Herdr workspace ids increase within a server's lifetime (a closed `w1` is not reused); [unverified] whether they stay unique across a server restart.
+- `open` and the hook both derive the Lead (same label match, `leadAgentName()`); a change to that rule must change both — step 5 consolidates them.

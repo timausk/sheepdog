@@ -1,13 +1,12 @@
-// Herdr/OpenCode integration for opening a project's workspace and Lead agent. Derives the
-// workspace by its label (project name), finds the Lead tab or agent, and resumes the newest
-// Lead session found by OpenCode for the project directory.
+// Opening a project's Herdr workspace and Lead. The workspace is found by its label (the project
+// name) and the Lead session is resumed from OpenCode, so no mapping file is needed.
 import type { Project } from "../project/config.ts";
 import type { Runner } from "../run.ts";
 
 // deno-lint-ignore no-explicit-any
 type Json = any;
 
-/** Runs a Herdr socket-API command. Returns null for `*_not_found`, throws on other errors. */
+/** Returns null for `*_not_found` and throws on any other Herdr error. */
 export async function herdr(run: Runner, args: string[]): Promise<Json | null> {
   const r = await run("herdr", args);
   let out;
@@ -29,7 +28,7 @@ export async function herdr(run: Runner, args: string[]): Promise<Json | null> {
   return out.result;
 }
 
-/** Outcome of `openLead()`: the derived workspace/Lead pane and how the Lead was started. */
+/** How `openLead()` left the Lead: running, resumed, or started fresh. */
 export type OpenResult = {
   workspace_id: string;
   lead_pane_id: string;
@@ -37,7 +36,6 @@ export type OpenResult = {
   lead: "running" | "resumed" | "started";
 };
 
-/** Opens or reuses the project's workspace and Lead, resuming its newest Lead session if any. */
 export async function openLead(
   project: Project,
   { run }: { run: Runner },
@@ -60,23 +58,6 @@ export async function openLead(
   return await startLead(project, created.workspace_id, created.pane_id, run);
 }
 
-async function startLead(
-  project: Project,
-  workspace_id: string,
-  lead_pane_id: string,
-  run: Runner,
-): Promise<OpenResult> {
-  const session = await resumeOrStartLead(project, run);
-  await startLeadAgent(workspace_id, lead_pane_id, session, project, run);
-  return {
-    workspace_id,
-    lead_pane_id,
-    lead_session_id: session.id,
-    lead: session.lead,
-  };
-}
-
-/** Workspace id whose label equals the project name, if any. */
 async function findWorkspace(
   project: Project,
   run: Runner,
@@ -88,32 +69,11 @@ async function findWorkspace(
   return typeof match?.workspace_id === "string" ? match.workspace_id : null;
 }
 
-async function createWorkspace(
-  project: Project,
-  run: Runner,
-): Promise<{ workspace_id: string; pane_id: string }> {
-  const r = await herdr(run, [
-    "workspace",
-    "create",
-    "--cwd",
-    project.id,
-    "--label",
-    project.name,
-  ]);
-  await herdr(run, ["tab", "rename", r.tab.tab_id, "Lead"]);
-  return {
-    workspace_id: r.workspace.workspace_id,
-    pane_id: r.root_pane.pane_id,
-  };
-}
-
-/** Lowercase Herdr agent name of the workspace's Lead. */
 function leadAgentName(workspace_id: string): string {
   return `lead-${workspace_id}`.toLowerCase().replace(/[^a-z0-9_-]/g, "-")
     .slice(0, 32);
 }
 
-/** The running Lead agent of the workspace, if any. */
 async function runningLead(
   workspace_id: string,
   run: Runner,
@@ -130,7 +90,6 @@ async function runningLead(
   };
 }
 
-/** Pane of the workspace's `Lead` tab, creating that tab if it is missing. */
 async function ensureLeadPane(
   project: Project,
   workspace_id: string,
@@ -182,7 +141,22 @@ async function resumeOrStartLead(
     : { id: await createLeadSession(project, run), lead: "started" };
 }
 
-/** Newest top-level `lead` session for the project directory, if any. */
+async function startLead(
+  project: Project,
+  workspace_id: string,
+  lead_pane_id: string,
+  run: Runner,
+): Promise<OpenResult> {
+  const session = await resumeOrStartLead(project, run);
+  await startLeadAgent(workspace_id, lead_pane_id, session, project, run);
+  return {
+    workspace_id,
+    lead_pane_id,
+    lead_session_id: session.id,
+    lead: session.lead,
+  };
+}
+
 async function findLeadSession(
   project: Project,
   run: Runner,
@@ -239,6 +213,25 @@ async function createLeadSession(
     );
   }
   return sid;
+}
+
+async function createWorkspace(
+  project: Project,
+  run: Runner,
+): Promise<{ workspace_id: string; pane_id: string }> {
+  const r = await herdr(run, [
+    "workspace",
+    "create",
+    "--cwd",
+    project.id,
+    "--label",
+    project.name,
+  ]);
+  await herdr(run, ["tab", "rename", r.tab.tab_id, "Lead"]);
+  return {
+    workspace_id: r.workspace.workspace_id,
+    pane_id: r.root_pane.pane_id,
+  };
 }
 
 function leadSessionBody(project: Project) {

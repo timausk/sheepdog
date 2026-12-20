@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertMatch } from "@std/assert";
 import type { TaskState } from "./task.ts";
 import { createTask, readTask, TRANSITIONS, transitionTask } from "./task.ts";
 
@@ -95,6 +95,52 @@ Deno.test("transitionTask() rejects a second open task on the same socket and pa
     await transitionTask(first.id, { to: "checks" });
     await transitionTask(first.id, { to: "review" });
     await transitionTask(first.id, { to: "done" });
+    assertEquals(
+      (await transitionTask(second.id, { to: "coding", worker: WORKER })).ok,
+      true,
+    );
+  });
+});
+
+Deno.test("transitionTask() refuses a worker pane already used by another open task", async () => {
+  await withState(async () => {
+    const first = await createTask({
+      name: "first",
+      project_id: "a",
+      now: NOW,
+    });
+    assertEquals(
+      (await transitionTask(first.id, { to: "coding", worker: WORKER })).ok,
+      true,
+    );
+    const second = await createTask({
+      name: "second",
+      project_id: "a",
+      now: NOW,
+    });
+    const refused = await transitionTask(second.id, {
+      to: "coding",
+      worker: WORKER,
+    });
+    assertEquals(refused.ok, false);
+    if (!refused.ok) assertMatch(refused.reason, new RegExp(first.id));
+    assertEquals((await readTask(second.id)).worker, null);
+
+    const otherSocket = await createTask({
+      name: "other-socket",
+      project_id: "a",
+      now: NOW,
+    });
+    const other = { socket_path: "/s2", pane_id: WORKER.pane_id };
+    assertEquals(
+      (await transitionTask(otherSocket.id, { to: "coding", worker: other }))
+        .ok,
+      true,
+    );
+
+    for (const to of ["checks", "review", "done"] as const) {
+      assertEquals((await transitionTask(first.id, { to })).ok, true);
+    }
     assertEquals(
       (await transitionTask(second.id, { to: "coding", worker: WORKER })).ok,
       true,
