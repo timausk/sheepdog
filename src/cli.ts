@@ -33,7 +33,7 @@ const USAGE = `usage:
   sheepdog hook                  internal: run a Herdr plugin hook
 
 env: SHEEPDOG_CONFIG overrides the config file path (default ${configPath()})
-     SHEEPDOG_STATE overrides the state directory (default ${stateDir()})`;
+state: ${stateDir()}`;
 
 async function main(args: string[]): Promise<number> {
   const [cmd, sub, arg] = args;

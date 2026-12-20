@@ -28,7 +28,8 @@ Deno.test("parseVerdict() reads the last non-empty line as done or blocked", () 
 
 Deno.test("outcomeForWorkerSignal() never completes blocked, dead or unverified workers", async () => {
   const dir = await Deno.makeTempDir();
-  Deno.env.set("SHEEPDOG_STATE", dir);
+  const home = Deno.env.get("HOME")!;
+  Deno.env.set("HOME", dir);
   try {
     const id = "T-20261219-1455-coder";
     await Deno.mkdir(taskDir(id), { recursive: true });
@@ -44,6 +45,6 @@ Deno.test("outcomeForWorkerSignal() never completes blocked, dead or unverified 
     assertEquals(await outcomeForWorkerSignal(id, "blocked"), "blocked");
     assertEquals(await outcomeForWorkerSignal(id, "dead"), "blocked");
   } finally {
-    Deno.env.delete("SHEEPDOG_STATE");
+    Deno.env.set("HOME", home);
   }
 });

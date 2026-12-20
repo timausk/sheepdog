@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { join } from "@std/path";
 import type { Result, Runner } from "../run.ts";
+import { stateDir } from "../project/config.ts";
 import { createTask, taskDir, transitionTask } from "../task/task.ts";
 import { hook } from "./hook.ts";
 
@@ -87,13 +88,14 @@ function statusEnv(pane: string, status: string) {
 }
 
 function hookLog(): string {
-  return join(Deno.env.get("SHEEPDOG_STATE")!, "hook.log");
+  return join(stateDir(), "hook.log");
 }
 
 async function withSetup(run: () => Promise<void>): Promise<void> {
   const config = await Deno.makeTempDir();
   Deno.env.set("SHEEPDOG_CONFIG", join(config, "config.jsonc"));
-  Deno.env.set("SHEEPDOG_STATE", await Deno.makeTempDir());
+  const home = Deno.env.get("HOME")!;
+  Deno.env.set("HOME", await Deno.makeTempDir());
   await Deno.mkdir(join(config, "projects"));
   await Deno.writeTextFile(
     join(config, "config.jsonc"),
@@ -107,7 +109,7 @@ async function withSetup(run: () => Promise<void>): Promise<void> {
     await run();
   } finally {
     Deno.env.delete("SHEEPDOG_CONFIG");
-    Deno.env.delete("SHEEPDOG_STATE");
+    Deno.env.set("HOME", home);
   }
 }
 

@@ -16,7 +16,8 @@ const PROJECT = {
 
 Deno.test("resumeProject() lists a project's open tasks and wakes only those with a verdict", async () => {
   const dir = await Deno.makeTempDir();
-  Deno.env.set("SHEEPDOG_STATE", dir);
+  const home = Deno.env.get("HOME")!;
+  Deno.env.set("HOME", dir);
   const wakes: string[] = [];
   const run: Runner = (cmd, args): Promise<Result> => {
     if (cmd === "herdr") {
@@ -72,6 +73,6 @@ Deno.test("resumeProject() lists a project's open tasks and wakes only those wit
     assertEquals(wakes, [`msg_${done.id.replaceAll("-", "_")}_r1_complete`]);
     assertEquals((await readTask(pending.id)).state, "coding");
   } finally {
-    Deno.env.delete("SHEEPDOG_STATE");
+    Deno.env.set("HOME", home);
   }
 });

@@ -46,7 +46,7 @@ Invariants:
 - Agent names: lowercase letter first, `[a-z0-9_-]`, max 32 chars. The Lead is `lead-<workspace_id>`; tab and pane ids carry the workspace prefix (`wC:t1`, `wC:p1`).
 - Plugin commands run with the plugin directory as cwd, inherit the Herdr server's environment (including `PATH`, so the hook needs `deno` there), have no shell expansion, and get `HERDR_SOCKET_PATH`, `HERDR_BIN_PATH`, `HERDR_PLUGIN_EVENT` and `HERDR_PLUGIN_EVENT_JSON`.
 - `HERDR_PLUGIN_EVENT_JSON` carries no session id, so routing keys on socket + pane. `idle` arrives as `done` for an unseen pane, and `unknown` is noise.
-- The plugin is global to every Herdr session, and the hook has no way to tell which config the user runs it with: `SHEEPDOG_CONFIG`/`SHEEPDOG_STATE` come from the server's environment, so all sessions must agree or a stray session writes the same state.
+- The plugin is global to every Herdr session, and the hook has no way to tell which config the user runs it with: `SHEEPDOG_CONFIG` comes from the server's environment, so all sessions must agree; state is always `~/.local/state/sheepdog/`, so every session writes the same state.
 - `pane report-agent --state` accepts only `idle`, `working`, `blocked` and `unknown`; Herdr derives `done`. `agent start` needs an idle shell pane, so a throwaway worker is faked with `pane report-agent --source <id> --agent <label>`.
 - OpenCode 2 TUI has no `--model` flag: create the session first (`opencode api post /api/session` with `agent`, `model` and `location.directory`), then `herdr agent start <name> --kind opencode --pane <p> -- --session <sid> <dir>`.
 - `opencode api` handles service discovery and auth; raw HTTP to the service is 401.

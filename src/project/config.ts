@@ -33,13 +33,9 @@ export function projectsDir(): string {
   return join(dirname(configPath()), "projects");
 }
 
-/** Machine state directory; `SHEEPDOG_STATE` overrides the XDG default. */
+/** Machine state directory: always `~/.local/state/sheepdog`. */
 export function stateDir(): string {
-  return Deno.env.get("SHEEPDOG_STATE") ??
-    join(
-      Deno.env.get("XDG_STATE_HOME") || join(home(), ".local", "state"),
-      "sheepdog",
-    );
+  return join(home(), ".local", "state", "sheepdog");
 }
 
 function home(): string {

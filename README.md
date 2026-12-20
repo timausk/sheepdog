@@ -31,7 +31,7 @@ Run `sheepdog open` inside Herdr (or with `HERDR_SESSION` set) so it targets the
 
 - Config: `${XDG_CONFIG_HOME:-~/.config}/sheepdog/config.jsonc` (`project_roots`). `SHEEPDOG_CONFIG` overrides the path.
 - Project entries: `projects/` next to the config file (`<config dir>/projects/`, one `.jsonc` per project).
-- Machine state: `${XDG_STATE_HOME:-~/.local/state}/sheepdog/` (`tasks/` for task status and artefacts, `state/` for hook runtime files). `SHEEPDOG_STATE` overrides the path.
+- Machine state: `~/.local/state/sheepdog/` (`tasks/` for task status and artefacts, `state/` for hook runtime files).
 - Secrets never go into Sheepdog config; they stay in OpenCode auth, environment variables or the keychain.
 
 ## Development

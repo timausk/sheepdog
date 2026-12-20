@@ -7,11 +7,12 @@ const WORKER = { socket_path: "/s1", pane_id: "w1:p2" };
 
 async function withState(run: () => Promise<void>): Promise<void> {
   const dir = await Deno.makeTempDir();
-  Deno.env.set("SHEEPDOG_STATE", dir);
+  const home = Deno.env.get("HOME")!;
+  Deno.env.set("HOME", dir);
   try {
     await run();
   } finally {
-    Deno.env.delete("SHEEPDOG_STATE");
+    Deno.env.set("HOME", home);
   }
 }
 
