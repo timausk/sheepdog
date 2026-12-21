@@ -55,6 +55,7 @@ The Lead starts Coders and Herdr fires the hook; you rarely run these by hand.
 | `sheepdog review <task-id>` | Start a fresh Reviewer tab on the task's diff (`<task dir>/diff.patch`), then `checks` → `review`. |
 | `sheepdog task fix <task-id> <fix-brief>` | Re-engage the task's own Coder on a fix round (`<task dir>/fix-<round>.md`), then back to `coding` with the next round. |
 | `sheepdog task done <task-id>` | Close a reviewed task after an `approve`, `review` → `done`. |
+| `sheepdog task clean <task-id> [--closed]` | Remove a `done` task's working files (needs `summary.md`), keeping `status.json`, `brief.md`, `summary.md` and the reviews; `--closed` removes the whole task directory. |
 | `sheepdog hook` | Herdr entry point; wakes the Lead, never changes task state. |
 
 ## Where things live

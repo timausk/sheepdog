@@ -40,7 +40,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 
 ## `task start`
 
-`task start <project> <brief-file>` refuses a protected branch (`protectedBranchReason()`: `origin/HEAD`, `main`, `master`, `develop`, `trunk`; a detached HEAD fails closed) and any open task on the project (one Coder slot), copies the brief to `brief.md`, then reuses the `open` workspace lookup: a new `Coder` tab, an OpenCode session with `sheepdog/coder` and `models.coder`, `herdr agent start`, `herdr agent prompt … --wait --until working --until blocked`, and `queued → coding` with the worker (the session's socket path). It never creates a workspace; a missing one must be opened first.
+`task start <project> <brief-file>` refuses a protected branch (`protectedBranchReason()`: `origin/HEAD`, `main`, `master`, `develop`, `trunk`; a detached HEAD fails closed) and any open task on the project (one Coder slot), copies the brief to `brief.md` with `Deno.copyFile`, so it is byte-for-byte identical (`task clean` finds the Lead's draft by exact content — `startTask` must never rewrite a brief), then reuses the `open` workspace lookup: a new `Coder` tab, an OpenCode session with `sheepdog/coder` and `models.coder`, `herdr agent start`, `herdr agent prompt … --wait --until working --until blocked`, and `queued → coding` with the worker (the session's socket path). It never creates a workspace; a missing one must be opened first.
 
 Invariants:
 - Herdr status events carry no task id, so an event belongs to the newest open task on that socket + pane. `transitionTask()` enforces one open task per worker pane.

@@ -28,6 +28,7 @@ import { checksTask } from "./task/checks.ts";
 import { startReview } from "./task/review.ts";
 import { readTask, taskDir, transitionTask } from "./task/task.ts";
 import { fixTask } from "./task/fix.ts";
+import { cleanTask } from "./task/clean.ts";
 
 const HERDR_MIN_VERSION = "0.9.5"; // version the wake-up spike was verified on
 const PLUGIN_DIR = resolve(dirname(fromFileUrl(import.meta.url)), "../plugin");
@@ -45,6 +46,8 @@ lead and herdr:
   sheepdog task fix <task-id> <fix-brief>
                                  re-engage the task's Coder on a fix round, task back to coding
   sheepdog task done <task-id>   close a reviewed task, task: review → done
+  sheepdog task clean <task-id> [--closed]
+                                 remove a done task's working files, or its whole directory
   sheepdog hook                  run a Herdr plugin hook
 
 env: SHEEPDOG_CONFIG overrides the config file path (default ${configPath()})
@@ -60,12 +63,18 @@ async function main(args: string[]): Promise<number> {
   if (cmd === "task" && sub === "start") return await taskStart(arg, args[3]);
   if (cmd === "task" && sub === "fix") return await taskFix(arg, args[3]);
   if (cmd === "task" && sub === "done") return await taskDone(arg);
+  if (cmd === "task" && sub === "clean") {
+    const rest = args.slice(2);
+    return await taskClean(rest.find((a) => !a.startsWith("--")), {
+      closed: rest.includes("--closed"),
+    });
+  }
   if (cmd === "checks") return await checks(sub);
   if (cmd === "review") return await review(sub);
   if (cmd === "hook") return await hook();
   if (cmd === "task") {
     console.error(
-      `sheepdog: unknown task command "${sub ?? ""}": use \`sheepdog task start|fix|done\``,
+      `sheepdog: unknown task command "${sub ?? ""}": use \`sheepdog task start|fix|done|clean\``,
     );
     return 2;
   }
@@ -361,6 +370,19 @@ async function taskDone(taskId: string | undefined): Promise<number> {
   const moved = await transitionTask(taskId, { to: "done" });
   if (!moved.ok) throw new Error(moved.reason);
   console.log(`${moved.task.id} done`);
+  return 0;
+}
+
+async function taskClean(
+  taskId: string | undefined,
+  { closed }: { closed: boolean },
+): Promise<number> {
+  if (!taskId) {
+    throw new Error("Missing task: usage is `sheepdog task clean <task-id> [--closed]`");
+  }
+  const removed = await cleanTask(taskId, { closed });
+  if (removed.length === 0) console.log(`${taskId}: nothing to clean`);
+  for (const path of removed) console.log(`removed ${path}`);
   return 0;
 }
 
