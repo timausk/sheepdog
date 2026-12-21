@@ -55,7 +55,8 @@ export async function openLead(project: Project, { run }: { run: Runner }): Prom
   return await startLead(project, created.workspace_id, created.pane_id, run);
 }
 
-async function findWorkspace(project: Project, run: Runner): Promise<string | null> {
+/** The workspace labelled with the project name, or null when none exists (`open` then creates one). */
+export async function findWorkspace(project: Project, run: Runner): Promise<string | null> {
   const listed = await herdr(run, ["workspace", "list"]);
   const workspaces: Array<{ workspace_id?: unknown; label?: unknown }> =
     Array.isArray(listed?.workspaces) ? listed.workspaces : [];
@@ -63,7 +64,7 @@ async function findWorkspace(project: Project, run: Runner): Promise<string | nu
   return typeof match?.workspace_id === "string" ? match.workspace_id : null;
 }
 
-function leadAgentName(workspace_id: string): string {
+export function leadAgentName(workspace_id: string): string {
   return `lead-${workspace_id}`.toLowerCase().replace(/[^a-z0-9_-]/g, "-")
     .slice(0, 32);
 }
@@ -124,9 +125,10 @@ async function resumeOrStartLead(
   run: Runner,
 ): Promise<{ id: string; lead: "resumed" | "started" }> {
   const existing = await findLeadSession(project, run);
-  return existing
-    ? { id: existing, lead: "resumed" }
-    : { id: await createLeadSession(project, run), lead: "started" };
+  return existing ? { id: existing, lead: "resumed" } : {
+    id: await createSession(project, LEAD_AGENT, project.models.lead, run),
+    lead: "started",
+  };
 }
 
 async function startLead(
@@ -172,21 +174,37 @@ function parseSessionList(
   throw new Error(`Cannot parse OpenCode session list: ${stdout.trim()}`);
 }
 
-async function createLeadSession(project: Project, run: Runner): Promise<string> {
-  const body = leadSessionBody(project);
+/** Creates an OpenCode session for `agent` with `provider/model` in the project directory. */
+export async function createSession(
+  project: Project,
+  agent: string,
+  model: string,
+  run: Runner,
+): Promise<string> {
+  const slash = model.indexOf("/");
   const created = await run("opencode", [
     "api",
     "post",
     "/api/session",
     "--data",
-    JSON.stringify(body),
+    JSON.stringify({
+      title: `sheepdog ${agent.split("/")[1]} ${project.name}`,
+      agent,
+      model: {
+        providerID: model.slice(0, slash),
+        id: model.slice(slash + 1),
+      },
+      location: { directory: project.id },
+    }),
   ]);
   let sid;
   try {
     sid = JSON.parse(created.stdout).data.id;
   } catch { /* Parse failures share the command-error report below. */ }
   if (created.code !== 0 || typeof sid !== "string") {
-    throw new Error(`Cannot create OpenCode session: ${(created.stderr || created.stdout).trim()}`);
+    throw new Error(
+      `Cannot create OpenCode session: ${(created.stderr || created.stdout).trim()}`,
+    );
   }
   return sid;
 }
@@ -200,19 +218,6 @@ async function createWorkspace(
   return {
     workspace_id: r.workspace.workspace_id,
     pane_id: r.root_pane.pane_id,
-  };
-}
-
-function leadSessionBody(project: Project) {
-  const slash = project.models.lead.indexOf("/");
-  return {
-    title: `sheepdog lead ${project.name}`,
-    agent: LEAD_AGENT,
-    model: {
-      providerID: project.models.lead.slice(0, slash),
-      id: project.models.lead.slice(slash + 1),
-    },
-    location: { directory: project.id },
   };
 }
 

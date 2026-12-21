@@ -37,7 +37,7 @@ Re-running `project add` on a registered path keeps the id and name and offers t
 
 ## Task status
 
-`tasks/<task-id>/status.json`, written only by the Lead (single writer, no lock or snapshot history). `createTask()` claims an id by creating its directory.
+`tasks/<task-id>/status.json`, written by the Lead and by `task start` (single writer, no lock or snapshot history). `createTask()` claims an id by creating its directory; `task start` then writes `brief.md` next to it and moves the task to `coding` with the Coder's worker.
 
 ```json
 {

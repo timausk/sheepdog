@@ -16,7 +16,9 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 | `src/project/identity.ts` | project name rule and name resolution |
 | `src/task/task.ts` | task state machine: `createTask`, `readTask`, `listTasks`, `transitionTask` |
 | `src/task/verify.ts` | verdict-line check (`parseVerdict`, `verifyCompletion`) and `outcomeForWorkerSignal()` |
-| `src/herdr/open.ts` | Herdr helpers (`herdr()`, `leadAgentName()`) and `openLead()` |
+| `src/herdr/open.ts` | Herdr helpers (`herdr()`, `leadAgentName()`, `findWorkspace()`) and `openLead()` |
+| `src/herdr/start.ts` | `startTask()`: `task start` — Coder tab and session, prompt, task to `coding` |
+| `src/herdr/branch.ts` | `protectedBranchReason()`: refuses a protected, default or detached branch |
 | `src/herdr/plugin.ts` | `ensurePluginLinked()`: the `setup` link |
 | `src/hook/hook.ts` | `hook` subcommand: plugin env, worker status events, startup reconciliation |
 | `src/hook/worker.ts` | pure routing of a Herdr status event to the open task on that socket + pane |
@@ -34,6 +36,10 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 - `hook.log` gets one line per routed task outcome and per failed wake or error; events with no open task, unknown statuses and other ignored events are not logged, because the plugin fires globally.
 - Startup: an open task on this socket whose worker pane is missing from `herdr agent list` is woken as blocked; startup agent status is restored metadata and never treated as completion.
 - `open`: after the Lead is running, lists the project's open tasks and re-posts the wake for each task whose `impl.md` already carries a verdict.
+
+## `task start`
+
+`task start <project> <brief-file>` refuses a protected branch (`protectedBranchReason()`: `origin/HEAD`, `main`, `master`, `develop`, `trunk`; a detached HEAD fails closed) and any open task on the project (one Coder slot), copies the brief to `brief.md`, then reuses the `open` workspace lookup: a new `Coder` tab, an OpenCode session with `sheepdog/coder` and `models.coder`, `herdr agent start`, `herdr agent prompt … --wait --until working --until blocked`, and `queued → coding` with the worker (the session's socket path). It never creates a workspace; a missing one must be opened first.
 
 Invariants:
 - Herdr status events carry no task id, so an event belongs to the newest open task on that socket + pane. `transitionTask()` enforces one open task per worker pane.

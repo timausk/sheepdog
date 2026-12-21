@@ -1,4 +1,4 @@
-// The `sheepdog` command line: setup, project add, open and the internal hook. Only this file prints.
+/** The `sheepdog` command line; only this module prints, results to stdout and problems to stderr. */
 import { TextLineStream } from "@std/streams";
 import { dirname, fromFileUrl, join, resolve } from "@std/path";
 import type { SemVer } from "@std/semver";
@@ -18,6 +18,7 @@ import type { Resume } from "./hook/resume.ts";
 import { projectName, resolveProject } from "./project/identity.ts";
 import { openLead } from "./herdr/open.ts";
 import { ensurePluginLinked, PLUGIN_ID } from "./herdr/plugin.ts";
+import { startTask } from "./herdr/start.ts";
 import { hook } from "./hook/hook.ts";
 import { resumeProject } from "./hook/resume.ts";
 import type { Runner } from "./run.ts";
@@ -30,7 +31,11 @@ const USAGE = `usage:
   sheepdog setup                 create config and verify Herdr/OpenCode (safe to re-run)
   sheepdog project add <path>    register an existing directory as a project
   sheepdog open <project>        open the project's Herdr workspace and start its Lead
-  sheepdog hook                  internal: run a Herdr plugin hook
+
+lead and herdr:
+  sheepdog task start <project> <brief-file>
+                                 start a Coder on the brief in the project workspace
+  sheepdog hook                  run a Herdr plugin hook
 
 env: SHEEPDOG_CONFIG overrides the config file path (default ${configPath()})
 state: ${stateDir()}`;
@@ -42,7 +47,16 @@ async function main(args: string[]): Promise<number> {
     return await projectAdd(arg).then(() => 0);
   }
   if (cmd === "open") return await open(sub).then(() => 0);
+  if (cmd === "task" && sub === "start") return await taskStart(arg, args[3]);
   if (cmd === "hook") return await hook();
+  if (cmd === "task") {
+    console.error(
+      `sheepdog: unknown task command "${
+        sub ?? ""
+      }": only \`sheepdog task start <project> <brief-file>\` exists`,
+    );
+    return 2;
+  }
   console.log(USAGE);
   return cmd && !["-h", "--help", "help"].includes(cmd) ? 2 : 0;
 }
@@ -246,11 +260,7 @@ function printModels(models: string[]): void {
   models.forEach((m, i) => console.log(`${String(i + 1).padStart(3)}  ${m}`));
 }
 
-async function askModel(
-  role: Role,
-  models: string[],
-  fallback?: string,
-): Promise<string> {
+async function askModel(role: Role, models: string[], fallback?: string): Promise<string> {
   for (;;) {
     const answer = await ask(
       `Model for ${role} (number or provider/model)`,
@@ -291,6 +301,27 @@ function printResume({ tasks, wakes }: Resume): void {
   }
 }
 
+async function taskStart(
+  query: string | undefined,
+  briefFile: string | undefined,
+): Promise<number> {
+  if (!query || !briefFile) {
+    throw new Error(
+      "Missing arguments: usage is `sheepdog task start <project> <brief-file>`",
+    );
+  }
+  const content = await Deno.readTextFile(briefFile).catch(() => null);
+  if (content === null) {
+    throw new Error(`Cannot read brief "${briefFile}"`);
+  }
+  const projects = await readProjects();
+  const project = await pickProject(query, { projects, ask, add: projectAdd });
+  if (!project) return 0;
+  const task = await startTask(project, briefFile, run);
+  console.log(task.id);
+  return 0;
+}
+
 type Ask = (question: string, fallback?: string) => Promise<string>;
 
 /** Name → project for `open`; null when the user declines `project add`. */
@@ -314,11 +345,7 @@ export async function pickProject(
   throw new Error(`Unknown project "${query}": known projects are ${known}`);
 }
 
-async function askCandidate(
-  query: string,
-  candidates: Project[],
-  ask: Ask,
-): Promise<Project> {
+async function askCandidate(query: string, candidates: Project[], ask: Ask): Promise<Project> {
   candidates.forEach((p, i) => console.log(`${i + 1}  ${p.name}`));
   const answer = await ask(`Which "${query}"?`);
   const project = candidates[Number(answer) - 1];
@@ -345,10 +372,7 @@ async function projectAtPath(
   return yes ? await add(path) : null;
 }
 
-function describeLead(
-  project: Project,
-  m: Awaited<ReturnType<typeof openLead>>,
-): string {
+function describeLead(project: Project, m: Awaited<ReturnType<typeof openLead>>): string {
   return {
     running: "Lead already running",
     resumed: `resumed Lead session ${m.lead_session_id}`,

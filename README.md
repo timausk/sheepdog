@@ -41,9 +41,17 @@ Run `opencode service restart` afterwards.
 | `sheepdog setup` | Configure once; checks integrations and links the plugin. |
 | `sheepdog project add <path>` | Register a directory and choose checks/models. |
 | `sheepdog open <project>` | Open the workspace, start/resume the Lead, and re-post pending wakes. |
-| `sheepdog hook` | Internal Herdr entry point; wakes the Lead, never changes task state. |
 
 Run `sheepdog open` inside Herdr (or with `HERDR_SESSION` set) so it targets the right Herdr server.
+
+### Used by the Lead and Herdr
+
+The Lead starts Coders and Herdr fires the hook; you rarely run these by hand.
+
+| Command | What it does |
+|---|---|
+| `sheepdog task start <project> <brief-file>` | Create a task and start a Coder on the brief in the project workspace. |
+| `sheepdog hook` | Herdr entry point; wakes the Lead, never changes task state. |
 
 ## Where things live
 
