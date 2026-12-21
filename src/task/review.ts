@@ -19,6 +19,8 @@ export async function startReview(taskId: string, project: Project, run: Runner)
       `Cannot write ${dir}/diff.patch: git diff failed: ${(diff.stderr || diff.stdout).trim()}`,
     );
   }
+  const fix = join(dir, `fix-${task.round}.md`);
+  const hasFix = await Deno.stat(fix).then(() => true, () => false);
   await Deno.writeTextFile(join(dir, "diff.patch"), diff.stdout);
 
   const worker = await startWorker({ ...start, task }, "Reviewer", REVIEWER_AGENT);
@@ -27,7 +29,9 @@ export async function startReview(taskId: string, project: Project, run: Runner)
   await promptWorker(
     run,
     worker.name,
-    `Review the diff ${dir}/diff.patch against the brief ${dir}/brief.md; checks output is ${dir}/checks.log. ` +
+    `Review the diff ${dir}/diff.patch against the brief ${dir}/brief.md` +
+      (hasFix ? ` and the latest fix brief ${fix}` : "") +
+      `; checks output is ${dir}/checks.log. ` +
       `Write your findings to ${dir}/review-${task.round}.md; its last line is exactly "verdict: approve" or "verdict: changes".`,
   );
   return moved.task;
