@@ -138,7 +138,7 @@ async function wakeProjectLead(
   return await wakeTask(task, { pane, outcome, run });
 }
 
-/** The failure reasons of the tasks whose wake did not go out. */
+/** The failure reasons of the tasks whose wake did not go out, joined for one log line. */
 function wakeReasons(entries: Array<{ wake: WakeResult }>): string {
   return entries.flatMap(({ wake }) => wake.ok ? [] : [wake.reason])
     .join("; ");

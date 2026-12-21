@@ -14,7 +14,7 @@ Follow the TypeScript part of the [Deno style guide](https://docs.deno.com/runti
 - Tests: `foo_test.ts` next to `foo.ts`. Test names read as a sentence: `"pickProject() asks when the short name is ambiguous"`.
 - Top-level functions use `function`; arrow functions only for closures.
 - Exported functions take at most 2 required arguments; optional ones go into an options object.
-- One-line JSDoc on exported symbols.
+- JSDoc on exported symbols and types: one or two lines that add what the name and signature cannot: why, a gotcha, or the contract (what it returns when absent, what it throws, side effects). Never restate the name. No section-marker comments (`// setup`, `// open`).
 - Naming: `camelCase` functions and variables, `PascalCase` types, `UPPER_SNAKE_CASE` static top-level constants; acronyms as words (`HttpClient`, not `HTTPClient`).
 - Error messages: sentence case, no trailing period, active voice, details after a colon: `Cannot read config "x": file not found`.
 - `// deno-lint-ignore <rule>` only sparingly. `TODO(<name>)` or `TODO(#<issue>)`.

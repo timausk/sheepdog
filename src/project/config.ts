@@ -4,9 +4,9 @@ import { readJsonc, writeJson } from "../json.ts";
 /** Per-user config: `${XDG_CONFIG_HOME:-~/.config}/sheepdog/config.jsonc`. */
 export type Config = { project_roots: string[] };
 
-/** Agent role that gets its own model. */
+/** Role that picks its own model when a project is registered. */
 export type Role = "lead" | "coder" | "reviewer";
-/** Every role, in prompt order. */
+/** Every role, in the order `project add` asks for models. */
 export const ROLES: Role[] = ["lead", "coder", "reviewer"];
 
 /** Registered project: `projects/<file>.jsonc` next to the config. Never holds secrets. */
@@ -28,7 +28,7 @@ export function configPath(): string {
     );
 }
 
-/** Project entries live next to the config file. */
+/** Project entries live next to the config file, so `SHEEPDOG_CONFIG` moves them too. */
 export function projectsDir(): string {
   return join(dirname(configPath()), "projects");
 }
@@ -44,7 +44,7 @@ function home(): string {
   return h;
 }
 
-/** Loads and validates the config file. */
+/** Loads the config file; throws when it is missing or malformed. */
 export async function loadConfig(): Promise<Config> {
   const path = configPath();
   const c = await readConfigFile(path);
@@ -73,12 +73,12 @@ function isStrings(v: unknown): boolean {
   return Array.isArray(v) && v.every((s) => typeof s === "string");
 }
 
-/** Writes the config file. */
+/** Replaces the config file atomically, so a crash never leaves it half-written. */
 export function saveConfig(config: Config): Promise<void> {
   return writeJson(configPath(), config);
 }
 
-/** File of a project entry, derived from its name. */
+/** File name for a project name (sanitised, `.jsonc`), inside the projects directory. */
 export function projectFile(name: string): string {
   return join(
     projectsDir(),
@@ -102,7 +102,7 @@ export async function readProjects(): Promise<Project[]> {
   return projects.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** One validated project entry. */
+/** Reads one project entry; throws when `id` or `name` is missing. */
 async function readProject(path: string): Promise<Project> {
   const p = await readJsonc(path) as Project;
   if (typeof p?.id !== "string" || typeof p.name !== "string") {
@@ -119,7 +119,7 @@ export async function saveProject(project: Project): Promise<string> {
   return path;
 }
 
-/** Throws if the file exists and holds a project with a different ID. */
+/** Refuses a file-name clash with a different ID, so lookups by `id` stay correct. */
 async function refuseOtherProject(path: string, id: string): Promise<void> {
   try {
     const other = await readJsonc(path) as Project;

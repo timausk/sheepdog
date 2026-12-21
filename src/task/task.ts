@@ -43,7 +43,7 @@ export type TransitionResult =
   | { ok: true; task: Task }
   | { ok: false; reason: string; task: Task };
 
-/** Directory holding a task's status and artefacts. */
+/** Directory holding a task's `status.json` and artefacts (`impl.md`, …). */
 export function taskDir(id: string): string {
   return join(stateDir(), "tasks", id);
 }

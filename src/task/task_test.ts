@@ -55,7 +55,6 @@ Deno.test("transitionTask() applies legal moves and rejects every illegal one un
   });
 });
 
-/** Drives a fresh task into `state` along legal transitions. */
 async function reach(id: string, state: TaskState): Promise<void> {
   const route: Record<TaskState, TaskState[]> = {
     queued: [],

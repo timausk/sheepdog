@@ -14,7 +14,6 @@ function project(id: string, name: string): Project {
   };
 }
 
-/** Scripted answers; records every question asked. */
 function answers(...replies: string[]) {
   const asked: string[] = [];
   const ask = (q: string) => {

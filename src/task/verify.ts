@@ -26,7 +26,7 @@ export async function outcomeForWorkerSignal(
   return verdict.outcome === "blocked" ? "blocked" : null;
 }
 
-/** Reads `impl.md` and parses its verdict line. */
+/** Reads `impl.md` and parses its verdict line; a missing file reads as no verdict. */
 export async function verifyCompletion(taskId: string): Promise<Verdict> {
   const text = await Deno.readTextFile(join(taskDir(taskId), "impl.md"))
     .catch((e) => {

@@ -47,8 +47,6 @@ async function main(args: string[]): Promise<number> {
   return cmd && !["-h", "--help", "help"].includes(cmd) ? 2 : 0;
 }
 
-// setup
-
 async function setup(): Promise<number> {
   const old = await readConfigIfAny();
   const root = await askRoot(old);
@@ -118,7 +116,6 @@ async function createStorageDirs(): Promise<void> {
   }
 }
 
-/** The chosen root goes first; previously known roots are kept after it. */
 async function saveStorage(root: string, old: Config | null): Promise<void> {
   const roots = [root, ...(old?.project_roots ?? []).filter((r) => r !== root)];
   await saveConfig({ project_roots: roots });
@@ -216,7 +213,6 @@ async function projectAdd(dir: string | undefined): Promise<Project> {
   return project;
 }
 
-/** Asks until the answer is not empty. */
 async function askForChecksCommand(fallback?: string): Promise<string> {
   let checks = "";
   while (!checks) {
@@ -265,8 +261,6 @@ async function askModel(
     console.log("enter a listed number or provider/model");
   }
 }
-
-// open
 
 async function open(query: string | undefined): Promise<void> {
   if (!query) {

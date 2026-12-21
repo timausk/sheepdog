@@ -1,5 +1,6 @@
 import { writeJsonLine } from "../json.ts";
 
+/** Appends one event with an `at` timestamp; a failed wake stays on record. */
 export function logHookEvent(
   path: string,
   entry: Record<string, unknown>,
