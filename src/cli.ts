@@ -113,12 +113,8 @@ async function readConfigIfAny(): Promise<Config | null> {
 }
 
 async function askRoot(old: Config | null): Promise<string> {
-  const entered = expand(
-    await ask(
-      "Project root directory",
-      old?.project_roots[0] ?? await suggestRoot(),
-    ),
-  );
+  const defaultRoot = old?.project_roots[0] ?? await suggestRoot();
+  const entered = expand(await ask("Project root directory", tilde(defaultRoot)));
   if (!await isDir(entered)) {
     throw new Error(`Cannot use project root "${entered}": not a directory`);
   }
@@ -127,6 +123,11 @@ async function askRoot(old: Config | null): Promise<string> {
 
 async function isDir(path: string): Promise<boolean> {
   return (await Deno.stat(path).catch(() => null))?.isDirectory ?? false;
+}
+
+function tilde(path: string): string {
+  const home = Deno.env.get("HOME") ?? "/";
+  return path === home || path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
 }
 
 function expand(p: string): string {
