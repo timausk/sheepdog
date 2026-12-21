@@ -70,7 +70,7 @@ Deno.test("resumeProject() lists a project's open tasks and wakes only those wit
     const resumed = await resumeProject(PROJECT, { pane: "w1:p1", run });
     assertEquals(resumed.tasks.map((t) => t.id), [done.id, pending.id]);
     assertEquals(resumed.wakes.map((w) => w.task.id), [done.id]);
-    assertEquals(wakes, [`msg_${done.id.replaceAll("-", "_")}_r1_complete`]);
+    assertEquals(wakes, [`msg_${done.id.replaceAll("-", "_")}_r1_coding_complete`]);
     assertEquals((await readTask(pending.id)).state, "coding");
   } finally {
     Deno.env.set("HOME", home);

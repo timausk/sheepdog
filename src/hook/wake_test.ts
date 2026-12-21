@@ -66,7 +66,24 @@ Deno.test("wakeTask() queues one synthetic message on the live Lead session", as
   assertEquals(fake.posts.length, 1);
   assertEquals(fake.posts[0].path, "/api/session/ses_live/synthetic");
   assertEquals(fake.posts[0].body.delivery, "queue");
-  assertEquals(fake.posts[0].body.id, "msg_T_20261220_1516_coder_r2_complete");
+  assertEquals(fake.posts[0].body.id, "msg_T_20261220_1516_coder_r2_coding_complete");
+});
+
+Deno.test("wakeTask() gives the Coder's and the Reviewer's wake of one round different ids", async () => {
+  const ids: string[] = [];
+  for (const state of ["coding", "review"] as const) {
+    const fake = fakeRunner({ live: "ses_live" });
+    await wakeTask({ ...TASK, state }, {
+      pane: "w1:p1",
+      outcome: "complete",
+      run: fake.run,
+    });
+    ids.push(fake.posts[0].body.id as string);
+  }
+  assertEquals(ids, [
+    "msg_T_20261220_1516_coder_r2_coding_complete",
+    "msg_T_20261220_1516_coder_r2_review_complete",
+  ]);
 });
 
 Deno.test("wakeTask() falls back to the newest top-level lead session of the project", async () => {

@@ -3,6 +3,7 @@ import type { Runner } from "../run.ts";
 import type { Task } from "../task/task.ts";
 import type { Outcome } from "../task/verify.ts";
 import { herdr, LEAD_AGENT } from "../herdr/open.ts";
+import { verdictFile } from "../task/verify.ts";
 
 export type WakeResult =
   | { ok: true; session_id: string }
@@ -80,9 +81,12 @@ async function postWake(
   return { ok: true, session_id: sessionId };
 }
 
-/** One message id per task, round and outcome: a repeated hook cannot open a second turn. */
-function wakeId(task: Pick<Task, "id" | "round">, outcome: Exclude<Outcome, null>): string {
-  return `msg_${task.id}_r${task.round}_${outcome}`.replace(
+/** One message id per task, round, state and outcome: a repeated hook cannot open a second turn, and the Coder's and the Reviewer's wakes of one round differ. */
+function wakeId(
+  task: Pick<Task, "id" | "round" | "state">,
+  outcome: Exclude<Outcome, null>,
+): string {
+  return `msg_${task.id}_r${task.round}_${task.state}_${outcome}`.replace(
     /[^A-Za-z0-9_]/g,
     "_",
   );
@@ -90,5 +94,5 @@ function wakeId(task: Pick<Task, "id" | "round">, outcome: Exclude<Outcome, null
 
 function wakeText(task: Task, outcome: Exclude<Outcome, null>): string {
   return `[sheepdog] task ${task.id} round ${task.round}: worker ${outcome}. ` +
-    "Read its status.json and impl.md, then decide the next step.";
+    `Read its status.json and ${verdictFile(task)}, then decide the next step.`;
 }

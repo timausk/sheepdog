@@ -35,7 +35,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 - Wake target: the project's workspace (label = project name) and its agent `lead-<workspace id>`; the live session comes from `herdr agent get <lead>`, else the project's newest `sheepdog/lead` session.
 - `hook.log` gets one line per routed task outcome and per failed wake or error; events with no open task, unknown statuses and other ignored events are not logged, because the plugin fires globally.
 - Startup: an open task on this socket whose worker pane is missing from `herdr agent list` is woken as blocked; startup agent status is restored metadata and never treated as completion.
-- `open`: after the Lead is running, lists the project's open tasks and re-posts the wake for each task whose `impl.md` already carries a verdict.
+- `open`: after the Lead is running, lists the project's open tasks and re-posts the wake for each task whose verdict file (`impl.md`; `review-<round>.md` in `review`) already carries a verdict.
 
 ## `task start`
 
@@ -44,7 +44,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 Invariants:
 - Herdr status events carry no task id, so an event belongs to the newest open task on that socket + pane. `transitionTask()` enforces one open task per worker pane.
 - A Herdr `blocked` wakes the Lead with no verdict needed; every other wake needs the verdict line.
-- The wake id covers task, `round` and outcome, so a duplicate hook is swallowed while a fix round (`impl.md` renamed to `impl-<n>.md`, `round` bumped) produces a new one.
+- The wake id covers task, `round`, state and outcome, so a duplicate hook is swallowed while a fix round (`impl.md` renamed to `impl-<n>.md`, `round` bumped) produces a new one.
 
 ## Herdr and OpenCode gotchas
 

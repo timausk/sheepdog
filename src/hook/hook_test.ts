@@ -138,7 +138,7 @@ Deno.test("hook() wakes the Lead when a worker settles with a verdict and never 
       0,
     );
     assertEquals(wakes.map((w) => w.id), [
-      `msg_${task.id.replaceAll("-", "_")}_r1_complete`,
+      `msg_${task.id.replaceAll("-", "_")}_r1_coding_complete`,
     ]);
     assertEquals(wakes[0].path, "/api/session/ses_lead/synthetic");
     assertEquals(wakes[0].delivery, "queue");
@@ -150,6 +150,30 @@ Deno.test("hook() wakes the Lead when a worker settles with a verdict and never 
       await Deno.readTextFile(join(taskDir(task.id), "status.json")),
     );
     assertEquals(stored.state, "coding");
+  });
+});
+
+Deno.test("hook() wakes the Lead once a Reviewer's review-<round>.md ends with a verdict", async () => {
+  await withSetup(async () => {
+    const task = await createTask({ name: "coder", project_id: PROJECT.id, now: NOW });
+    for (const to of ["coding", "checks"] as const) await transitionTask(task.id, { to });
+    await transitionTask(task.id, {
+      to: "review",
+      worker: { socket_path: SOCKET, pane_id: "w1:p3" },
+    });
+    const wakes: Array<Record<string, unknown>> = [];
+    const run = fakeRunner({ wakes });
+    const file = join(taskDir(task.id), "review-1.md");
+
+    await Deno.writeTextFile(file, "still writing\n");
+    assertEquals(await hook({ env: statusEnv("w1:p3", "done"), run }), 0);
+    assertEquals(wakes, []);
+
+    await Deno.writeTextFile(file, "one finding\nverdict: changes\n");
+    assertEquals(await hook({ env: statusEnv("w1:p3", "done"), run }), 0);
+    assertEquals(wakes.map((w) => w.id), [
+      `msg_${task.id.replaceAll("-", "_")}_r1_review_complete`,
+    ]);
   });
 });
 
@@ -229,7 +253,7 @@ Deno.test("hook() wakes a Lead on startup only for tasks whose worker pane has v
     });
     assertEquals(code, 0);
     assertEquals(wakes.map((w) => w.id), [
-      `msg_${gone.id.replaceAll("-", "_")}_r1_blocked`,
+      `msg_${gone.id.replaceAll("-", "_")}_r1_coding_blocked`,
     ]);
     assertEquals(
       await Deno.stat(hookLog()).then(() => true, () => false),

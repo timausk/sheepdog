@@ -91,8 +91,8 @@ async function onStatusEvent(event: StatusEvent, run: Runner): Promise<Entry> {
   const route: Route = routeEvent(event, { tasks: await listTasks() });
   if (route.action === "ignore") return { ignored: route.reason };
   const task = route.task;
-  const outcome = await outcomeForWorkerSignal(task.id, route.signal);
-  if (!outcome) return { ignored: "no verdict in impl.md" };
+  const outcome = await outcomeForWorkerSignal(task, route.signal);
+  if (!outcome) return { ignored: "no verdict yet" };
   const wake = await wakeProjectLead(task, outcome, run);
   const entry = { ...base, task_id: task.id, outcome, wake };
   return wake.ok ? entry : { ...entry, error: wake.reason };

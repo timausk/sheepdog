@@ -26,7 +26,7 @@ export async function resumeProject(
   );
   const wakes: ResumedTask[] = [];
   for (const task of tasks) {
-    const outcome = await outcomeForWorkerSignal(task.id, "settled");
+    const outcome = await outcomeForWorkerSignal(task, "settled");
     if (!outcome) continue;
     const wake = await wakeTask(task, { pane, outcome, run });
     wakes.push({ task, outcome, wake });

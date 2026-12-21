@@ -2,30 +2,22 @@
 import { join } from "@std/path";
 import type { Project } from "../project/config.ts";
 import type { Runner } from "../run.ts";
-import type { Task } from "../task/task.ts";
+import type { Task, Worker } from "../task/task.ts";
 import { createTask, listTasks, taskDir, transitionTask } from "../task/task.ts";
 import { protectedBranchReason } from "./branch.ts";
 import { createSession, findWorkspace, herdr } from "./open.ts";
 
 export const CODER_AGENT = "sheepdog/coder";
+export const REVIEWER_AGENT = "sheepdog/reviewer";
 
-/** Starts a Coder on the brief and returns the task in `coding`; refuses a protected branch or an open task before creating anything. */
+/** Starts a Coder on the brief and returns the task in `coding`; refuses a protected branch, an open task or a missing workspace before creating anything. */
 export async function startTask(project: Project, briefFile: string, run: Runner): Promise<Task> {
-  const socket = Deno.env.get("HERDR_SOCKET_PATH");
-  if (!socket) {
-    throw new Error("Cannot start a task: HERDR_SOCKET_PATH is not set");
-  }
   await refuseProtectedBranch(project, run);
   await refuseOpenTask(project);
-  const workspace = await findWorkspace(project, run);
-  if (!workspace) {
-    throw new Error(
-      `No Herdr workspace for "${project.name}": run \`sheepdog open ${project.name}\` first`,
-    );
-  }
+  const start = await findStart(project, run);
   const task = await createTask({ name: "coder", project_id: project.id });
   await Deno.copyFile(briefFile, join(taskDir(task.id), "brief.md"));
-  return await startCoder(project, workspace, socket, task, run);
+  return await startCoder({ ...start, task, run });
 }
 
 async function refuseProtectedBranch(project: Project, run: Runner): Promise<void> {
@@ -57,34 +49,62 @@ async function refuseOpenTask(project: Project): Promise<void> {
   }
 }
 
-async function startCoder(
-  project: Project,
-  workspace: string,
-  socket: string,
-  task: Task,
-  run: Runner,
-): Promise<Task> {
-  const tab = await herdr(run, [
-    "tab",
-    "create",
-    "--workspace",
-    workspace,
-    "--cwd",
-    project.id,
-    "--label",
-    "Coder",
-    "--no-focus",
-  ]);
-  const pane = tab.root_pane.pane_id;
-  const moved = await transitionTask(task.id, {
-    to: "coding",
-    worker: { socket_path: socket, pane_id: pane },
-  });
-  if (!moved.ok) throw new Error(moved.reason);
+/** The Herdr socket and the project's workspace, read before a task exists so a refusal creates nothing. */
+export type Start = { project: Project; socket: string; workspace: string; run: Runner };
 
-  const name = `coder-${workspace}-${task.id.slice(2, 13)}`
+export async function findStart(project: Project, run: Runner): Promise<Start> {
+  const socket = Deno.env.get("HERDR_SOCKET_PATH");
+  if (!socket) {
+    throw new Error("Cannot start a worker: HERDR_SOCKET_PATH is not set");
+  }
+  const workspace = await findWorkspace(project, run);
+  if (!workspace) {
+    throw new Error(
+      `No Herdr workspace for "${project.name}": run \`sheepdog open ${project.name}\` first`,
+    );
+  }
+  return { project, socket, workspace, run };
+}
+
+async function startCoder(coder: Start & { task: Task }): Promise<Task> {
+  const { task, run } = coder;
+  const worker = await startWorker(coder, "Coder", CODER_AGENT);
+  const moved = await transitionTask(task.id, { to: "coding", worker: worker.assign });
+  if (!moved.ok) throw new Error(moved.reason);
+  const dir = taskDir(task.id);
+  await promptWorker(
+    run,
+    worker.name,
+    `Read and execute ${dir}/brief.md. Write impl.md in ${dir}; its last line is exactly "verdict: done" or "verdict: blocked <reason>".`,
+  );
+  return moved.task;
+}
+
+/** Creates a tab labelled `label` for a fresh `<label>-<workspace>-<task>-r<round>` agent; the caller moves the task onto it. */
+export async function startWorker(
+  { project, socket, workspace, task, run }: Start & { task: Task },
+  label: string,
+  agent: string,
+): Promise<{ name: string; assign: Worker }> {
+  const name = `${label.toLowerCase()}-${workspace}-${task.id.slice(2, 13)}-r${task.round}`
     .toLowerCase().replace(/[^a-z0-9_-]/g, "-").slice(0, 32);
-  const session = await createSession(project, CODER_AGENT, project.models.coder, run);
+  const tab = await herdr(
+    run,
+    [
+      "tab",
+      "create",
+      "--workspace",
+      workspace,
+      "--cwd",
+      project.id,
+      "--label",
+      label,
+      "--no-focus",
+    ],
+  );
+  const pane = tab.root_pane.pane_id;
+  const model = agent === REVIEWER_AGENT ? project.models.reviewer : project.models.coder;
+  const session = await createSession(project, agent, model, run);
   await herdr(run, [
     "agent",
     "start",
@@ -98,17 +118,13 @@ async function startCoder(
     session,
     project.id,
   ]);
-  const dir = taskDir(task.id);
-  await herdr(run, [
-    "agent",
-    "prompt",
-    name,
-    `Read and execute ${dir}/brief.md. Write impl.md in ${dir}; its last line is exactly "verdict: done" or "verdict: blocked <reason>".`,
-    "--wait",
-    "--until",
-    "working",
-    "--until",
-    "blocked",
-  ]);
-  return moved.task;
+  return { name, assign: { socket_path: socket, pane_id: pane } };
+}
+
+/** Prompts the agent and returns once it is working or blocked, so the call does not wait for it. */
+export async function promptWorker(run: Runner, name: string, text: string): Promise<void> {
+  await herdr(
+    run,
+    ["agent", "prompt", name, text, "--wait", "--until", "working", "--until", "blocked"],
+  );
 }

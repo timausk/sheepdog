@@ -52,6 +52,7 @@ The Lead starts Coders and Herdr fires the hook; you rarely run these by hand.
 |---|---|
 | `sheepdog task start <project> <brief-file>` | Create a task and start a Coder on the brief in the project workspace. |
 | `sheepdog checks <task-id>` | Run the project's checks for a `coding` task, log to `<task dir>/checks.log`, then `coding` → `checks`. |
+| `sheepdog review <task-id>` | Start a fresh Reviewer tab on the task's diff (`<task dir>/diff.patch`), then `checks` → `review`. |
 | `sheepdog hook` | Herdr entry point; wakes the Lead, never changes task state. |
 
 ## Where things live

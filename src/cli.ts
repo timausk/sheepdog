@@ -24,7 +24,8 @@ import { resumeProject } from "./hook/resume.ts";
 import type { Runner } from "./run.ts";
 import { run } from "./run.ts";
 import { checksTask } from "./task/checks.ts";
-import { readTask } from "./task/task.ts";
+import { startReview } from "./task/review.ts";
+import { readTask, taskDir } from "./task/task.ts";
 
 const HERDR_MIN_VERSION = "0.9.5"; // version the wake-up spike was verified on
 const PLUGIN_DIR = resolve(dirname(fromFileUrl(import.meta.url)), "../plugin");
@@ -38,6 +39,7 @@ lead and herdr:
   sheepdog task start <project> <brief-file>
                                  start a Coder on the brief in the project workspace
   sheepdog checks <task-id>      run the project's checks for a coding task, log to checks.log
+  sheepdog review <task-id>      start a fresh Reviewer on the task's diff, task: checks → review
   sheepdog hook                  run a Herdr plugin hook
 
 env: SHEEPDOG_CONFIG overrides the config file path (default ${configPath()})
@@ -52,6 +54,7 @@ async function main(args: string[]): Promise<number> {
   if (cmd === "open") return await open(sub).then(() => 0);
   if (cmd === "task" && sub === "start") return await taskStart(arg, args[3]);
   if (cmd === "checks") return await checks(sub);
+  if (cmd === "review") return await review(sub);
   if (cmd === "hook") return await hook();
   if (cmd === "task") {
     console.error(
@@ -342,6 +345,20 @@ async function checks(taskId: string | undefined): Promise<number> {
   }
   console.log(`checks failed (exit ${result.code}), see ${result.log}`);
   return 1;
+}
+
+async function review(taskId: string | undefined): Promise<number> {
+  if (!taskId) {
+    throw new Error("Missing task: usage is `sheepdog review <task-id>`");
+  }
+  const task = await readTask(taskId);
+  const project = (await readProjects()).find((p) => p.id === task.project_id);
+  if (!project) {
+    throw new Error(`Cannot start a review for "${taskId}": no project "${task.project_id}"`);
+  }
+  const moved = await startReview(taskId, project, run);
+  console.log(`review started for ${moved.id} round ${moved.round}, see ${taskDir(moved.id)}`);
+  return 0;
 }
 
 type Ask = (question: string, fallback?: string) => Promise<string>;
