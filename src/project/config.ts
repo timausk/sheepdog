@@ -18,14 +18,15 @@ export type Project = {
   tracker: null;
 };
 
+/** XDG config root: `XDG_CONFIG_HOME`, else `~/.config`; throws when `HOME` is unset. */
+export function configHome(): string {
+  return Deno.env.get("XDG_CONFIG_HOME") || join(home(), ".config");
+}
+
 /** Config file path; `SHEEPDOG_CONFIG` overrides the XDG default. */
 export function configPath(): string {
   return Deno.env.get("SHEEPDOG_CONFIG") ??
-    join(
-      Deno.env.get("XDG_CONFIG_HOME") || join(home(), ".config"),
-      "sheepdog",
-      "config.jsonc",
-    );
+    join(configHome(), "sheepdog", "config.jsonc");
 }
 
 /** Project entries live next to the config file, so `SHEEPDOG_CONFIG` moves them too. */

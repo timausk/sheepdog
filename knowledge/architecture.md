@@ -21,6 +21,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 | `src/task/fix.ts` | `fixTask()`: `task fix` — re-engages the task's Coder, renames `impl.md`, next round, back to `coding` |
 | `src/herdr/branch.ts` | `protectedBranchReason()`: refuses a protected, default or detached branch |
 | `src/herdr/plugin.ts` | `ensurePluginLinked()`: the `setup` link |
+| `src/opencode/agents.ts` | `ensureAgentsLinked()`: the `setup` link of `agents/` into OpenCode's agents folder, `~/.config/opencode/agents/sheepdog` (or under `$XDG_CONFIG_HOME` if set) |
 | `src/hook/hook.ts` | `hook` subcommand: plugin env, worker status events, startup reconciliation |
 | `src/hook/worker.ts` | pure routing of a Herdr status event to the open task on that socket + pane |
 | `src/hook/wake.ts` | Lead wake via the OpenCode synthetic API |
@@ -30,7 +31,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 
 ## Event pipeline
 
-`setup` links `plugin/` (`herdr plugin link <repo>/plugin`); the plugin runs `plugin/hook.sh` on `[[startup]]` and on `pane.agent_status_changed`, and the shim runs `../bin/sheepdog hook` from the checkout.
+`setup` links `plugin/` (`herdr plugin link <repo>/plugin`); the plugin runs `plugin/hook.sh` on `[[startup]]` and on `pane.agent_status_changed`, and the shim runs `../bin/sheepdog hook` from the checkout. It also ensures the agents link into OpenCode's agents folder, `~/.config/opencode/agents/sheepdog` (or under `$XDG_CONFIG_HOME` if set), pointing at the checkout's `agents/`: a missing link is created, a correct one reports ok, and anything else (a file, a directory, a link elsewhere) is reported as a clash and left untouched.
 
 - Status event: `routeEvent()` → `outcomeForWorkerSignal()` (verdict line) → wake. The hook never calls `transitionTask()`; all task-state moves belong to the CLI verbs (`task start`, `checks`, `review`, `task fix`, `task done`), which the Lead runs from `agents/lead.md`.
 - Wake target: the project's workspace (label = project name) and its agent `lead-<workspace id>`; the live session comes from `herdr agent get <lead>`, else the project's newest `sheepdog/lead` session.

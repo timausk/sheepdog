@@ -5,6 +5,7 @@ import type { SemVer } from "@std/semver";
 import { format, lessThan, parse, tryParse } from "@std/semver";
 import type { Config, Project, Role } from "./project/config.ts";
 import {
+  configHome,
   configPath,
   loadConfig,
   projectById,
@@ -18,6 +19,7 @@ import {
 import { projectName, resolveProject } from "./project/identity.ts";
 import { openLead } from "./herdr/open.ts";
 import { ensurePluginLinked, PLUGIN_ID } from "./herdr/plugin.ts";
+import { ensureAgentsLinked } from "./opencode/agents.ts";
 import { startTask } from "./herdr/start.ts";
 import { hook } from "./hook/hook.ts";
 import type { Resume } from "./hook/resume.ts";
@@ -31,7 +33,9 @@ import { fixTask } from "./task/fix.ts";
 import { cleanTask } from "./task/clean.ts";
 
 const HERDR_MIN_VERSION = "0.9.5"; // version the wake-up spike was verified on
-const PLUGIN_DIR = resolve(dirname(fromFileUrl(import.meta.url)), "../plugin");
+const REPO_DIR = resolve(dirname(fromFileUrl(import.meta.url)), "..");
+const PLUGIN_DIR = join(REPO_DIR, "plugin");
+const AGENTS_DIR = join(REPO_DIR, "agents");
 
 const USAGE = `usage:
   sheepdog setup                 create config and verify Herdr/OpenCode (safe to re-run)
@@ -89,8 +93,18 @@ async function setup(): Promise<number> {
   await saveStorage(root, old);
 
   const result = await setupPluginLink(run, { pluginDir: PLUGIN_DIR });
-  console.log(result.message);
-  return reportProblems(result.problems);
+  if (result.problems.length === 0) console.log(result.message);
+  const agents = await ensureAgentsLinked({ agentsDir: AGENTS_DIR, configHome: configHome() });
+  if (agents.action === "created") {
+    console.log(
+      `OpenCode agents ${agents.path} linked, run \`opencode service restart\` to pick them up`,
+    );
+  } else if (agents.action === "ok") {
+    console.log(`OpenCode agents already linked at ${agents.path}`);
+  }
+  return reportProblems(
+    agents.action === "clash" ? [...result.problems, agents.reason] : result.problems,
+  );
 }
 
 async function readConfigIfAny(): Promise<Config | null> {

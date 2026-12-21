@@ -26,19 +26,13 @@ Put `bin/sheepdog` on your `PATH`, e.g.:
 ln -s "$PWD/bin/sheepdog" ~/.local/bin/sheepdog
 ```
 
-Install the agents:
-
-```sh
-ln -s "$PWD/agents" ~/.config/opencode/agents/sheepdog
-```
-
-Run `opencode service restart` afterwards.
+Then run `sheepdog setup` once.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `sheepdog setup` | Configure once; checks integrations and links the plugin. |
+| `sheepdog setup` | Configure once; checks integrations, links the plugin and the agents (this checkout's `agents/` into OpenCode's agents folder, `~/.config/opencode/agents/sheepdog`, or under `$XDG_CONFIG_HOME` if set). |
 | `sheepdog project add <path>` | Register a directory and choose checks/models. |
 | `sheepdog open <project>` | Open the workspace, start/resume the Lead, and re-post pending wakes. |
 

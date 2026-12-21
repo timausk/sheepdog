@@ -143,6 +143,7 @@ Deno.test("setupPluginLink() reports missing Herdr and skips plugin link", async
   assertEquals(result.problems, [
     'Cannot read Herdr version: Cannot find command "herdr"',
   ]);
+  // A skip is only the problems restated; the test above pins plugin link is not run.
   assertEquals(result.message.startsWith("skipped Herdr plugin link:"), true);
   assertEquals(calls.some((c) => c.includes("plugin link")), false);
 });

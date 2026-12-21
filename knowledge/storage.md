@@ -18,7 +18,7 @@ Public repo = code and defaults only. Config lives in the XDG config directory; 
 | `<state dir>/tasks/draft-<timestamp>.md` | the Lead's draft of a brief, outside the task dir | Markdown |
 | `<state dir>/hook.log` | routed task outcomes, failed wakes and errors, one JSON line each | JSONL |
 
-The state dir is always `~/.local/state/sheepdog/` (the agent permissions in `agents/` and `opencode.json` name this exact path). `SHEEPDOG_CONFIG` overrides the config file path; tests set it and `HOME` to temp dirs. `setup` creates the projects directory and the task directory, no git repo. `writeJson()` replaces a file atomically (unique temp file + rename, last writer wins); `hook.log` is only appended to, so a failed wake stays on record.
+The state dir is fixed at `~/.local/state/sheepdog/` (the agent permissions in `agents/` and `opencode.json` name this exact path); only the config file and the project entries next to it move with `SHEEPDOG_CONFIG`. Tests set it and `HOME` to temp dirs. `setup` creates the projects directory and the task directory, no git repo, and (when missing) the agents link: this checkout's `agents/` into `~/.config/opencode/agents/sheepdog` (or under `$XDG_CONFIG_HOME` if set). `writeJson()` replaces a file atomically (unique temp file + rename, last writer wins); `hook.log` is only appended to, so a failed wake stays on record.
 
 ## Project entry
 
