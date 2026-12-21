@@ -14,15 +14,17 @@ import {
   saveProject,
   stateDir,
 } from "./project/config.ts";
-import type { Resume } from "./hook/resume.ts";
 import { projectName, resolveProject } from "./project/identity.ts";
 import { openLead } from "./herdr/open.ts";
 import { ensurePluginLinked, PLUGIN_ID } from "./herdr/plugin.ts";
 import { startTask } from "./herdr/start.ts";
 import { hook } from "./hook/hook.ts";
+import type { Resume } from "./hook/resume.ts";
 import { resumeProject } from "./hook/resume.ts";
 import type { Runner } from "./run.ts";
 import { run } from "./run.ts";
+import { checksTask } from "./task/checks.ts";
+import { readTask } from "./task/task.ts";
 
 const HERDR_MIN_VERSION = "0.9.5"; // version the wake-up spike was verified on
 const PLUGIN_DIR = resolve(dirname(fromFileUrl(import.meta.url)), "../plugin");
@@ -35,6 +37,7 @@ const USAGE = `usage:
 lead and herdr:
   sheepdog task start <project> <brief-file>
                                  start a Coder on the brief in the project workspace
+  sheepdog checks <task-id>      run the project's checks for a coding task, log to checks.log
   sheepdog hook                  run a Herdr plugin hook
 
 env: SHEEPDOG_CONFIG overrides the config file path (default ${configPath()})
@@ -48,6 +51,7 @@ async function main(args: string[]): Promise<number> {
   }
   if (cmd === "open") return await open(sub).then(() => 0);
   if (cmd === "task" && sub === "start") return await taskStart(arg, args[3]);
+  if (cmd === "checks") return await checks(sub);
   if (cmd === "hook") return await hook();
   if (cmd === "task") {
     console.error(
@@ -320,6 +324,24 @@ async function taskStart(
   const task = await startTask(project, briefFile, run);
   console.log(task.id);
   return 0;
+}
+
+async function checks(taskId: string | undefined): Promise<number> {
+  if (!taskId) {
+    throw new Error("Missing task: usage is `sheepdog checks <task-id>`");
+  }
+  const task = await readTask(taskId);
+  const project = (await readProjects()).find((p) => p.id === task.project_id);
+  if (!project) {
+    throw new Error(`Cannot run checks for "${taskId}": no project "${task.project_id}"`);
+  }
+  const result = await checksTask(taskId, project, run);
+  if (result.passed) {
+    console.log("checks passed");
+    return 0;
+  }
+  console.log(`checks failed (exit ${result.code}), see ${result.log}`);
+  return 1;
 }
 
 type Ask = (question: string, fallback?: string) => Promise<string>;
