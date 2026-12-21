@@ -9,7 +9,7 @@
     "@std/semver": "jsr:@std/semver@^1",
     "@std/streams": "jsr:@std/streams@^1"
   },
-  "fmt": { "include": ["src/", "deno.json"] },
+  "fmt": { "include": ["src/", "deno.json"], "lineWidth": 100 },
   "lint": {
     "include": ["src/"],
     "rules": { "include": ["verbatim-module-syntax"] }

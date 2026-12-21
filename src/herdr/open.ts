@@ -16,9 +16,7 @@ export async function herdr(run: Runner, args: string[]): Promise<Json | null> {
     out = JSON.parse(r.stdout.trim() || r.stderr); // errors arrive as JSON on stderr
   } catch {
     throw new Error(
-      `Cannot parse output of "herdr ${args.join(" ")}": ${
-        (r.stderr || r.stdout).trim()
-      }`,
+      `Cannot parse output of "herdr ${args.join(" ")}": ${(r.stderr || r.stdout).trim()}`,
     );
   }
   if (out.error) {
@@ -38,10 +36,7 @@ export type OpenResult = {
   lead: "running" | "resumed" | "started";
 };
 
-export async function openLead(
-  project: Project,
-  { run }: { run: Runner },
-): Promise<OpenResult> {
+export async function openLead(project: Project, { run }: { run: Runner }): Promise<OpenResult> {
   const found = await findWorkspace(project, run);
   if (found) {
     const running = await runningLead(found, run);
@@ -60,10 +55,7 @@ export async function openLead(
   return await startLead(project, created.workspace_id, created.pane_id, run);
 }
 
-async function findWorkspace(
-  project: Project,
-  run: Runner,
-): Promise<string | null> {
+async function findWorkspace(project: Project, run: Runner): Promise<string | null> {
   const listed = await herdr(run, ["workspace", "list"]);
   const workspaces: Array<{ workspace_id?: unknown; label?: unknown }> =
     Array.isArray(listed?.workspaces) ? listed.workspaces : [];
@@ -112,23 +104,17 @@ async function ensureLeadPane(
   return r.root_pane.pane_id;
 }
 
-async function leadPaneInWorkspace(
-  workspace_id: string,
-  run: Runner,
-): Promise<string | undefined> {
+async function leadPaneInWorkspace(workspace_id: string, run: Runner): Promise<string | undefined> {
   const listed = await herdr(run, ["tab", "list", "--workspace", workspace_id]);
-  const tabs: Array<{ tab_id?: unknown; label?: unknown }> =
-    Array.isArray(listed?.tabs) ? listed.tabs : [];
+  const tabs: Array<{ tab_id?: unknown; label?: unknown }> = Array.isArray(listed?.tabs)
+    ? listed.tabs
+    : [];
   const leadTab = tabs.find((t) => t.label === "Lead");
   if (typeof leadTab?.tab_id !== "string") return undefined;
-  const panes = await herdr(run, [
-    "pane",
-    "list",
-    "--workspace",
-    workspace_id,
-  ]);
-  const list: Array<{ pane_id?: unknown; tab_id?: unknown }> =
-    Array.isArray(panes?.panes) ? panes.panes : [];
+  const panes = await herdr(run, ["pane", "list", "--workspace", workspace_id]);
+  const list: Array<{ pane_id?: unknown; tab_id?: unknown }> = Array.isArray(panes?.panes)
+    ? panes.panes
+    : [];
   const pane = list.find((p) => p.tab_id === leadTab.tab_id);
   return typeof pane?.pane_id === "string" ? pane.pane_id : undefined;
 }
@@ -159,10 +145,7 @@ async function startLead(
   };
 }
 
-async function findLeadSession(
-  project: Project,
-  run: Runner,
-): Promise<string | null> {
+async function findLeadSession(project: Project, run: Runner): Promise<string | null> {
   const path = `/api/session?directory=${encodeURIComponent(project.id)}`;
   const listed = await run("opencode", ["api", "get", path]);
   if (listed.code !== 0) {
@@ -183,18 +166,13 @@ function parseSessionList(
   try {
     const parsed = JSON.parse(stdout);
     if (Array.isArray(parsed?.data)) {
-      return parsed.data.filter((s: { id?: unknown }) =>
-        typeof s?.id === "string"
-      );
+      return parsed.data.filter((s: { id?: unknown }) => typeof s?.id === "string");
     }
   } catch { /* Report the parse failure below. */ }
   throw new Error(`Cannot parse OpenCode session list: ${stdout.trim()}`);
 }
 
-async function createLeadSession(
-  project: Project,
-  run: Runner,
-): Promise<string> {
+async function createLeadSession(project: Project, run: Runner): Promise<string> {
   const body = leadSessionBody(project);
   const created = await run("opencode", [
     "api",
@@ -208,11 +186,7 @@ async function createLeadSession(
     sid = JSON.parse(created.stdout).data.id;
   } catch { /* Parse failures share the command-error report below. */ }
   if (created.code !== 0 || typeof sid !== "string") {
-    throw new Error(
-      `Cannot create OpenCode session: ${
-        (created.stderr || created.stdout).trim()
-      }`,
-    );
+    throw new Error(`Cannot create OpenCode session: ${(created.stderr || created.stdout).trim()}`);
   }
   return sid;
 }
@@ -221,14 +195,7 @@ async function createWorkspace(
   project: Project,
   run: Runner,
 ): Promise<{ workspace_id: string; pane_id: string }> {
-  const r = await herdr(run, [
-    "workspace",
-    "create",
-    "--cwd",
-    project.id,
-    "--label",
-    project.name,
-  ]);
+  const r = await herdr(run, ["workspace", "create", "--cwd", project.id, "--label", project.name]);
   await herdr(run, ["tab", "rename", r.tab.tab_id, "Lead"]);
   return {
     workspace_id: r.workspace.workspace_id,

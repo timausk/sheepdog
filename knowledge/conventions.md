@@ -31,7 +31,7 @@ Copyright headers and the `std`-only rules (browser compatibility, no external d
 - Use the standard library before writing a helper, but only where it behaves exactly the same (e.g. `exists()` from `@std/fs` returns `true` on a permission error, so it does not replace an "is a directory" check).
 - A helper used in one file stays private, directly below its caller. A helper used in more than one file moves to a shared util file in `src/`, named by topic (`src/json.ts`, `src/fs.ts`), not one `utils.ts` grab-bag.
 - Only `src/cli.ts` prints: results to stdout (`console.log`), problems to stderr (`console.error`). All other modules return values or throw.
-- Formatting stays on `deno fmt` defaults (2 spaces, double quotes); do not override them in `deno.json`.
+- Formatting follows `deno fmt` with the overrides in `deno.json`.
 - Types are imported in their own statement, never inline: `import type { Config } from "./config.ts";` next to `import { loadConfig } from "./config.ts";`, not `import { type Config, loadConfig }`. The `verbatim-module-syntax` lint rule enforces `import type` for type-only imports; the no-inline rule is checked in review.
 
 ## Knowledge files

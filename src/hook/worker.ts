@@ -19,10 +19,7 @@ const SIGNALS: Record<string, WorkerSignal> = {
 };
 
 /** Maps a Herdr status to the newest open task on that socket + pane; unknown statuses are ignored. */
-export function routeEvent(
-  event: StatusEvent,
-  { tasks }: { tasks: Task[] },
-): Route {
+export function routeEvent(event: StatusEvent, { tasks }: { tasks: Task[] }): Route {
   const signal = SIGNALS[event.agent_status];
   if (!signal) {
     return { action: "ignore", reason: `status ${event.agent_status}` };
@@ -33,10 +30,7 @@ export function routeEvent(
     : { action: "ignore", reason: "no open task on this pane" };
 }
 
-function openTaskForPane(
-  event: StatusEvent,
-  tasks: Task[],
-): Task | undefined {
+function openTaskForPane(event: StatusEvent, tasks: Task[]): Task | undefined {
   return tasks
     .filter((t) =>
       t.state !== "done" && t.worker !== null &&

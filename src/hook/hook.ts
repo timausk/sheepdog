@@ -24,8 +24,7 @@ export async function hook(
   { env = Deno.env, run: runner = run }: { env?: Env; run?: Runner } = {},
 ): Promise<number> {
   const herdrBin = env.get("HERDR_BIN_PATH") || "herdr";
-  const herdrRun: Runner = (cmd, args) =>
-    runner(cmd === "herdr" ? herdrBin : cmd, args);
+  const herdrRun: Runner = (cmd, args) => runner(cmd === "herdr" ? herdrBin : cmd, args);
   let entry: Entry;
   try {
     entry = await dispatch(env, herdrRun);
@@ -82,10 +81,7 @@ function eventData(raw: string | undefined): Record<string, unknown> | null {
   }
 }
 
-async function onStatusEvent(
-  event: StatusEvent,
-  run: Runner,
-): Promise<Entry> {
+async function onStatusEvent(event: StatusEvent, run: Runner): Promise<Entry> {
   const base = {
     event: "pane.agent_status_changed",
     socket_path: event.socket_path,
@@ -148,13 +144,9 @@ function wakeReasons(entries: Array<{ wake: WakeResult }>): string {
     .join("; ");
 }
 
-async function leadPane(
-  projectId: string,
-  run: Runner,
-): Promise<string | null> {
+async function leadPane(projectId: string, run: Runner): Promise<string | null> {
   const listed = await herdr(run, ["workspace", "list"]);
-  const workspaces: Array<{ workspace_id?: unknown; label?: unknown }> =
-    listed?.workspaces ?? [];
+  const workspaces: Array<{ workspace_id?: unknown; label?: unknown }> = listed?.workspaces ?? [];
   const project = (await readProjects()).find((p) => p.id === projectId);
   const workspace = workspaces.find((w) => w.label === project?.name);
   if (typeof workspace?.workspace_id !== "string") return null;

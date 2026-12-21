@@ -167,9 +167,7 @@ export async function verifyHerdr(run: Runner): Promise<string[]> {
   const found = version.code === 0 ? findVersion(version.stdout) : undefined;
   if (!found) {
     return [
-      `Cannot read Herdr version: ${
-        (version.stderr || version.stdout).trim() || "no output"
-      }`,
+      `Cannot read Herdr version: ${(version.stderr || version.stdout).trim() || "no output"}`,
     ];
   }
   const problems = lessThan(found, parse(HERDR_MIN_VERSION))
@@ -188,9 +186,7 @@ async function checkHerdrIntegration(run: Runner): Promise<string[]> {
   const line = status.stdout.split("\n").find((l) => l.startsWith("opencode:"));
   if (line?.includes(": current")) return [];
   return [
-    `Herdr OpenCode integration is not current: ${
-      line ? `"${line}"` : "no opencode line"
-    }, ` +
+    `Herdr OpenCode integration is not current: ${line ? `"${line}"` : "no opencode line"}, ` +
     "run `herdr integration install opencode` yourself",
   ];
 }
@@ -241,9 +237,7 @@ async function pickModels(old?: Project): Promise<Record<Role, string>> {
 
 async function listModels(): Promise<string[]> {
   const listed = await run("opencode", ["models"]);
-  return listed.code === 0
-    ? listed.stdout.split("\n").filter((l) => l.includes("/"))
-    : [];
+  return listed.code === 0 ? listed.stdout.split("\n").filter((l) => l.includes("/")) : [];
 }
 
 function printModels(models: string[]): void {
@@ -292,9 +286,7 @@ async function open(query: string | undefined): Promise<void> {
 
 function printResume({ tasks, wakes }: Resume): void {
   console.log(
-    `open tasks: ${
-      tasks.map((t) => `${t.id} (${t.state})`).join(", ") || "none"
-    }`,
+    `open tasks: ${tasks.map((t) => `${t.id} (${t.state})`).join(", ") || "none"}`,
   );
   for (const { task, wake } of wakes) {
     console.log(
@@ -366,8 +358,7 @@ function describeLead(
   return {
     running: "Lead already running",
     resumed: `resumed Lead session ${m.lead_session_id}`,
-    started:
-      `started new Lead session ${m.lead_session_id}, ${project.models.lead}`,
+    started: `started new Lead session ${m.lead_session_id}, ${project.models.lead}`,
   }[m.lead];
 }
 

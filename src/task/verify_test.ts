@@ -1,11 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { join } from "@std/path";
 import { taskDir } from "./task.ts";
-import {
-  outcomeForWorkerSignal,
-  parseVerdict,
-  verifyCompletion,
-} from "./verify.ts";
+import { outcomeForWorkerSignal, parseVerdict, verifyCompletion } from "./verify.ts";
 
 Deno.test("parseVerdict() reads the last non-empty line as done or blocked", () => {
   assertEquals(parseVerdict("work\nverdict: done\n\n"), { outcome: "done" });

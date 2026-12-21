@@ -56,9 +56,7 @@ export function taskId(name: string, now = new Date()): string {
     );
   }
   const p = (n: number) => String(n).padStart(2, "0");
-  const date = `${now.getFullYear()}${p(now.getMonth() + 1)}${
-    p(now.getDate())
-  }`;
+  const date = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}`;
   return `T-${date}-${p(now.getHours())}${p(now.getMinutes())}-${name}`;
 }
 
@@ -178,10 +176,7 @@ export async function transitionTask(
   return { ok: true, task: next };
 }
 
-async function workerConflict(
-  taskId: string,
-  worker: Worker,
-): Promise<Task | null> {
+async function workerConflict(taskId: string, worker: Worker): Promise<Task | null> {
   const tasks = await listTasks();
   return tasks.find((t) =>
     t.id !== taskId && t.state !== "done" && t.worker !== null &&

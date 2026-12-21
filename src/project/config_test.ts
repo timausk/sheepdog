@@ -16,8 +16,7 @@ Deno.test("saveProject() refuses to overwrite another project with the same file
     await saveProject(p);
     await saveProject({ ...p, checks: "make test" });
     await assertRejects(
-      () =>
-        saveProject({ ...p, id: "/r/owner/shop_api", name: "owner/shop_api" }),
+      () => saveProject({ ...p, id: "/r/owner/shop_api", name: "owner/shop_api" }),
       Error,
       "already holds",
     );

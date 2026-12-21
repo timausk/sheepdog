@@ -74,19 +74,14 @@ async function postWake(
   if (r.code !== 0) {
     return {
       ok: false,
-      reason: `opencode api failed: ${
-        (r.stderr || r.stdout).trim() || `exit ${r.code}`
-      }`,
+      reason: `opencode api failed: ${(r.stderr || r.stdout).trim() || `exit ${r.code}`}`,
     };
   }
   return { ok: true, session_id: sessionId };
 }
 
 /** One message id per task, round and outcome: a repeated hook cannot open a second turn. */
-function wakeId(
-  task: Pick<Task, "id" | "round">,
-  outcome: Exclude<Outcome, null>,
-): string {
+function wakeId(task: Pick<Task, "id" | "round">, outcome: Exclude<Outcome, null>): string {
   return `msg_${task.id}_r${task.round}_${outcome}`.replace(
     /[^A-Za-z0-9_]/g,
     "_",
