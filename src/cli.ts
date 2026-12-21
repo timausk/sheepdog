@@ -7,6 +7,7 @@ import type { Config, Project, Role } from "./project/config.ts";
 import {
   configPath,
   loadConfig,
+  projectById,
   projectsDir,
   readProjects,
   ROLES,
@@ -25,7 +26,8 @@ import type { Runner } from "./run.ts";
 import { run } from "./run.ts";
 import { checksTask } from "./task/checks.ts";
 import { startReview } from "./task/review.ts";
-import { readTask, taskDir } from "./task/task.ts";
+import { readTask, taskDir, transitionTask } from "./task/task.ts";
+import { fixTask } from "./task/fix.ts";
 
 const HERDR_MIN_VERSION = "0.9.5"; // version the wake-up spike was verified on
 const PLUGIN_DIR = resolve(dirname(fromFileUrl(import.meta.url)), "../plugin");
@@ -40,6 +42,9 @@ lead and herdr:
                                  start a Coder on the brief in the project workspace
   sheepdog checks <task-id>      run the project's checks for a coding task, log to checks.log
   sheepdog review <task-id>      start a fresh Reviewer on the task's diff, task: checks → review
+  sheepdog task fix <task-id> <fix-brief>
+                                 re-engage the task's Coder on a fix round, task back to coding
+  sheepdog task done <task-id>   close a reviewed task, task: review → done
   sheepdog hook                  run a Herdr plugin hook
 
 env: SHEEPDOG_CONFIG overrides the config file path (default ${configPath()})
@@ -53,14 +58,14 @@ async function main(args: string[]): Promise<number> {
   }
   if (cmd === "open") return await open(sub).then(() => 0);
   if (cmd === "task" && sub === "start") return await taskStart(arg, args[3]);
+  if (cmd === "task" && sub === "fix") return await taskFix(arg, args[3]);
+  if (cmd === "task" && sub === "done") return await taskDone(arg);
   if (cmd === "checks") return await checks(sub);
   if (cmd === "review") return await review(sub);
   if (cmd === "hook") return await hook();
   if (cmd === "task") {
     console.error(
-      `sheepdog: unknown task command "${
-        sub ?? ""
-      }": only \`sheepdog task start <project> <brief-file>\` exists`,
+      `sheepdog: unknown task command "${sub ?? ""}": use \`sheepdog task start|fix|done\``,
     );
     return 2;
   }
@@ -329,15 +334,42 @@ async function taskStart(
   return 0;
 }
 
+async function taskFix(
+  taskId: string | undefined,
+  briefFile: string | undefined,
+): Promise<number> {
+  if (!taskId || !briefFile) {
+    throw new Error("Missing arguments: usage is `sheepdog task fix <task-id> <fix-brief>`");
+  }
+  const brief = await Deno.readTextFile(briefFile).catch(() => null);
+  if (brief === null) {
+    throw new Error(`Cannot read fix brief "${briefFile}"`);
+  }
+  const moved = await fixTask(taskId, brief, run);
+  console.log(`fix round ${moved.round} started for ${moved.id}, see ${taskDir(moved.id)}`);
+  return 0;
+}
+
+async function taskDone(taskId: string | undefined): Promise<number> {
+  if (!taskId) {
+    throw new Error("Missing task: usage is `sheepdog task done <task-id>`");
+  }
+  const task = await readTask(taskId);
+  if (task.state !== "review") {
+    throw new Error(`Cannot close "${taskId}": it is ${task.state}, not review`);
+  }
+  const moved = await transitionTask(taskId, { to: "done" });
+  if (!moved.ok) throw new Error(moved.reason);
+  console.log(`${moved.task.id} done`);
+  return 0;
+}
+
 async function checks(taskId: string | undefined): Promise<number> {
   if (!taskId) {
     throw new Error("Missing task: usage is `sheepdog checks <task-id>`");
   }
   const task = await readTask(taskId);
-  const project = (await readProjects()).find((p) => p.id === task.project_id);
-  if (!project) {
-    throw new Error(`Cannot run checks for "${taskId}": no project "${task.project_id}"`);
-  }
+  const project = await projectById(task.project_id);
   const result = await checksTask(taskId, project, run);
   if (result.passed) {
     console.log("checks passed");
@@ -352,10 +384,7 @@ async function review(taskId: string | undefined): Promise<number> {
     throw new Error("Missing task: usage is `sheepdog review <task-id>`");
   }
   const task = await readTask(taskId);
-  const project = (await readProjects()).find((p) => p.id === task.project_id);
-  if (!project) {
-    throw new Error(`Cannot start a review for "${taskId}": no project "${task.project_id}"`);
-  }
+  const project = await projectById(task.project_id);
   const moved = await startReview(taskId, project, run);
   console.log(`review started for ${moved.id} round ${moved.round}, see ${taskDir(moved.id)}`);
   return 0;

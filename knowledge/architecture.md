@@ -18,6 +18,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 | `src/task/verify.ts` | verdict-line check (`parseVerdict`, `verifyCompletion`) and `outcomeForWorkerSignal()` |
 | `src/herdr/open.ts` | Herdr helpers (`herdr()`, `leadAgentName()`, `findWorkspace()`) and `openLead()` |
 | `src/herdr/start.ts` | `startTask()`: `task start` — Coder tab and session, prompt, task to `coding` |
+| `src/task/fix.ts` | `fixTask()`: `task fix` — re-engages the task's Coder, renames `impl.md`, next round, back to `coding` |
 | `src/herdr/branch.ts` | `protectedBranchReason()`: refuses a protected, default or detached branch |
 | `src/herdr/plugin.ts` | `ensurePluginLinked()`: the `setup` link |
 | `src/hook/hook.ts` | `hook` subcommand: plugin env, worker status events, startup reconciliation |
@@ -50,6 +51,7 @@ Invariants:
 
 - Herdr CLI prints results as JSON on stdout and errors as JSON on **stderr**; 0.9.5 JSON lives under `.result`.
 - Agent names: lowercase letter first, `[a-z0-9_-]`, max 32 chars. The Lead is `lead-<workspace_id>`; tab and pane ids carry the workspace prefix (`wC:t1`, `wC:p1`).
+- Worker names (`workerName()` in `start.ts`): `coder-<workspace>-<task timestamp>` with no round (one Coder per task, which `task fix` can find from the task and its workspace) and `reviewer-<workspace>-<task timestamp>-r<round>` (fresh every round). The full `YYYYMMDD-HHMM` keeps two tasks of the same hour apart; names stay within Herdr's 32 chars for a short workspace id.
 - Plugin commands run with the plugin directory as cwd, inherit the Herdr server's environment (including `PATH`, so the hook needs `deno` there), have no shell expansion, and get `HERDR_SOCKET_PATH`, `HERDR_BIN_PATH`, `HERDR_PLUGIN_EVENT` and `HERDR_PLUGIN_EVENT_JSON`.
 - `HERDR_PLUGIN_EVENT_JSON` carries no session id, so routing keys on socket + pane. `idle` arrives as `done` for an unseen pane, and `unknown` is noise.
 - The plugin is global to every Herdr session, and the hook has no way to tell which config the user runs it with: `SHEEPDOG_CONFIG` comes from the server's environment, so all sessions must agree; state is always `~/.local/state/sheepdog/`, so every session writes the same state.

@@ -14,7 +14,7 @@ Public repo = code and defaults only. Config lives in the XDG config directory; 
 |---|---|---|
 | `${XDG_CONFIG_HOME:-~/.config}/sheepdog/config.jsonc` | `project_roots` (the first root names projects) | JSONC |
 | `<config dir>/projects/<file>.jsonc` | one entry per project | JSONC |
-| `<state dir>/tasks/<task-id>/` | `status.json` and artefacts (`brief.md`, `impl.md`, `checks.log`, `diff.patch`, `review-<round>.md`) | JSON/Markdown |
+| `<state dir>/tasks/<task-id>/` | `status.json` and artefacts (`brief.md`, `impl.md`, `impl-<n>.md`, `fix-<n>.md`, `checks.log`, `diff.patch`, `review-<round>.md`) | JSON/Markdown |
 | `<state dir>/hook.log` | routed task outcomes, failed wakes and errors, one JSON line each | JSONL |
 
 The state dir is always `~/.local/state/sheepdog/` (the agent permissions in `agents/` and `opencode.json` name this exact path). `SHEEPDOG_CONFIG` overrides the config file path; tests set it and `HOME` to temp dirs. `setup` creates the projects directory and the task directory, no git repo. `writeJson()` replaces a file atomically (unique temp file + rename, last writer wins); `hook.log` is only appended to, so a failed wake stays on record.
@@ -52,6 +52,7 @@ Re-running `project add` on a registered path keeps the id and name and offers t
 ```
 
 - States (`TRANSITIONS`): `queued → coding → checks → review → done`, `checks`/`review → coding` for fix loops, any state but `done` → `blocked`, and `blocked` back to any working state.
+- Fix round (`task fix`): the Coder's `impl.md` becomes `impl-<round>.md` and the Lead copies the fix brief to `fix-<round+1>.md`, so the Coder's new `impl.md` is the only verdict file the hook reads.
 - Completion: a settled worker completes on the last non-empty line of `impl.md` (`verdict: done` or `verdict: blocked <reason>`); in `review` it is `review-<round>.md` instead (`verdict: approve` or `verdict: changes`, both complete because the Lead reads the file).
 
 ## Wake ids

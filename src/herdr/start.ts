@@ -22,12 +22,11 @@ export async function startTask(project: Project, briefFile: string, run: Runner
 
 async function refuseProtectedBranch(project: Project, run: Runner): Promise<void> {
   const branch = await git(project.id, ["symbolic-ref", "--quiet", "--short", "HEAD"], run);
-  const head = await git(project.id, [
-    "symbolic-ref",
-    "--quiet",
-    "--short",
-    "refs/remotes/origin/HEAD",
-  ], run);
+  const head = await git(
+    project.id,
+    ["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"],
+    run,
+  );
   const reason = protectedBranchReason(branch || null, head ? head.replace(/^origin\//, "") : null);
   if (reason) {
     throw new Error(
@@ -80,28 +79,24 @@ async function startCoder(coder: Start & { task: Task }): Promise<Task> {
   return moved.task;
 }
 
-/** Creates a tab labelled `label` for a fresh `<label>-<workspace>-<task>-r<round>` agent; the caller moves the task onto it. */
+/** Creates a tab labelled `label` for a fresh agent; the caller moves the task onto it. */
 export async function startWorker(
   { project, socket, workspace, task, run }: Start & { task: Task },
   label: string,
   agent: string,
 ): Promise<{ name: string; assign: Worker }> {
-  const name = `${label.toLowerCase()}-${workspace}-${task.id.slice(2, 13)}-r${task.round}`
-    .toLowerCase().replace(/[^a-z0-9_-]/g, "-").slice(0, 32);
-  const tab = await herdr(
-    run,
-    [
-      "tab",
-      "create",
-      "--workspace",
-      workspace,
-      "--cwd",
-      project.id,
-      "--label",
-      label,
-      "--no-focus",
-    ],
-  );
+  const name = workerName(label, workspace, task);
+  const tab = await herdr(run, [
+    "tab",
+    "create",
+    "--workspace",
+    workspace,
+    "--cwd",
+    project.id,
+    "--label",
+    label,
+    "--no-focus",
+  ]);
   const pane = tab.root_pane.pane_id;
   const model = agent === REVIEWER_AGENT ? project.models.reviewer : project.models.coder;
   const session = await createSession(project, agent, model, run);
@@ -119,6 +114,17 @@ export async function startWorker(
     project.id,
   ]);
   return { name, assign: { socket_path: socket, pane_id: pane } };
+}
+
+/** `<label>-<workspace>-<YYYYMMDD-HHMM>` (plus `-r<round>` for the Reviewer, who is fresh each round); the full timestamp keeps two tasks of the same hour apart. */
+export function workerName(
+  label: string,
+  workspace: string,
+  task: Pick<Task, "id" | "round">,
+): string {
+  const round = label === "Reviewer" ? `-r${task.round}` : "";
+  return `${label}-${workspace}-${task.id.slice(2, 15)}${round}`
+    .toLowerCase().replace(/[^a-z0-9_-]/g, "-");
 }
 
 /** Prompts the agent and returns once it is working or blocked, so the call does not wait for it. */
