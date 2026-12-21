@@ -6,7 +6,3 @@
 state/
 .agents/
 skills-lock.json
-
-# Live personal config, until checked for personal content
-shared/
-opencode.json
