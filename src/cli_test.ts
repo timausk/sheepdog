@@ -1,6 +1,6 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { join } from "@std/path";
-import { pickProject, setupPluginLink, verifyHerdr } from "./cli.ts";
+import { pickProject, setupPluginLink, suggestRoot, verifyHerdr } from "./cli.ts";
 import type { Project } from "./project/config.ts";
 import type { Result, Runner } from "./run.ts";
 
@@ -95,6 +95,30 @@ Deno.test("pickProject() offers project add for an unregistered directory", asyn
     Error,
     "Unknown project",
   );
+});
+
+Deno.test("suggestRoot() matches the folder name case-insensitively and keeps the candidate order", async () => {
+  const home = await Deno.realPath(await Deno.makeTempDir());
+  assertEquals(await suggestRoot(home), home); // nothing to suggest yet
+
+  await Deno.mkdir(join(home, "PROJECTS"));
+  await Deno.mkdir(join(home, "Dev"));
+  assertEquals(await suggestRoot(home), join(home, "Dev")); // real name, not the candidate; dev beats projects
+
+  await Deno.writeTextFile(join(home, "src"), ""); // a file is no folder
+  assertEquals(await suggestRoot(home), join(home, "Dev"));
+});
+
+Deno.test("suggestRoot() returns <home>/development when only that folder exists", async () => {
+  const home = await Deno.realPath(await Deno.makeTempDir());
+  await Deno.mkdir(join(home, "development"));
+  assertEquals(await suggestRoot(home), join(home, "development"));
+});
+
+Deno.test("suggestRoot() keeps the on-disk spelling of a Development folder", async () => {
+  const home = await Deno.realPath(await Deno.makeTempDir());
+  await Deno.mkdir(join(home, "Development"));
+  assertEquals(await suggestRoot(home), join(home, "Development"));
 });
 
 /** Fake Herdr: `--version` returns `version`, the integration is current. */

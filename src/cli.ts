@@ -150,12 +150,33 @@ async function ask(question: string, fallback = ""): Promise<string> {
   return line.value.trim() || fallback;
 }
 
-async function suggestRoot(): Promise<string> {
-  const home = Deno.env.get("HOME") ?? "/";
-  for (const name of ["Development", "dev", "src", "code", "projects"]) {
-    if (await isDir(join(home, name))) return join(home, name);
+/** Proposes the project root: the first of the usual folder names present in `home`, as spelled on disk. */
+export async function suggestRoot(home = Deno.env.get("HOME") ?? "/"): Promise<string> {
+  const found = await findCandidate(home, ["development", "dev", "src", "code", "projects"]);
+  return found ? join(home, found) : home;
+}
+
+/** The entries of `home` under the first candidate name that has one, matched case-insensitively. */
+async function findCandidate(home: string, names: string[]): Promise<string | null> {
+  const dirs = await readDirNames(home);
+  for (const name of names) {
+    // Order matters: the first candidate wins; sort matches by their on-disk name.
+    const match = dirs.filter((dir) => dir.toLowerCase() === name).sort()[0];
+    if (match) return match;
   }
-  return home;
+  return null;
+}
+
+async function readDirNames(home: string): Promise<string[]> {
+  const names: string[] = [];
+  try {
+    for await (const entry of Deno.readDir(home)) {
+      if (entry.isDirectory) names.push(entry.name);
+    }
+  } catch {
+    // unreadable home: no candidates
+  }
+  return names;
 }
 
 async function createStorageDirs(): Promise<void> {
