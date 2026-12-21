@@ -6,6 +6,8 @@ import type { Runner } from "../run.ts";
 // deno-lint-ignore no-explicit-any
 type Json = any;
 
+export const LEAD_AGENT = "sheepdog/lead";
+
 /** Returns null for `*_not_found` and throws on any other Herdr error. */
 export async function herdr(run: Runner, args: string[]): Promise<Json | null> {
   const r = await run("herdr", args);
@@ -171,7 +173,7 @@ async function findLeadSession(
     );
   }
   const sessions = parseSessionList(listed.stdout);
-  const session = sessions.find((s) => s.agent === "lead" && !s.parentID);
+  const session = sessions.find((s) => s.agent === LEAD_AGENT && !s.parentID);
   return session ? session.id : null;
 }
 
@@ -238,7 +240,7 @@ function leadSessionBody(project: Project) {
   const slash = project.models.lead.indexOf("/");
   return {
     title: `sheepdog lead ${project.name}`,
-    agent: "lead",
+    agent: LEAD_AGENT,
     model: {
       providerID: project.models.lead.slice(0, slash),
       id: project.models.lead.slice(slash + 1),

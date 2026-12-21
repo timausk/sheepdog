@@ -30,7 +30,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 `setup` links `plugin/` (`herdr plugin link <repo>/plugin`); the plugin runs `plugin/hook.sh` on `[[startup]]` and on `pane.agent_status_changed`, and the shim runs `../bin/sheepdog hook` from the checkout.
 
 - Status event: `routeEvent()` → `outcomeForWorkerSignal()` (verdict line) → wake. The hook never calls `transitionTask()`; the Lead (step 5) is the single writer of task state, including `coding → checks` and fix-loop moves.
-- Wake target: the project's workspace (label = project name) and its agent `lead-<workspace id>`; the live session comes from `herdr agent get <lead>`, else the project's newest `lead` session.
+- Wake target: the project's workspace (label = project name) and its agent `lead-<workspace id>`; the live session comes from `herdr agent get <lead>`, else the project's newest `sheepdog/lead` session.
 - `hook.log` gets one line per routed task outcome and per failed wake or error; events with no open task, unknown statuses and other ignored events are not logged, because the plugin fires globally.
 - Startup: an open task on this socket whose worker pane is missing from `herdr agent list` is woken as blocked; startup agent status is restored metadata and never treated as completion.
 - `open`: after the Lead is running, lists the project's open tasks and re-posts the wake for each task whose `impl.md` already carries a verdict.

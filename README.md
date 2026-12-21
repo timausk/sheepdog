@@ -7,6 +7,16 @@ Orchestration for AI coding agents on [Herdr](https://github.com/herdrdev/herdr)
 - [Deno](https://deno.com) 2
 - [Herdr](https://herdr.dev) 0.9.5 or newer, with the OpenCode integration installed (`herdr integration status` shows `opencode: current`)
 - [OpenCode](https://opencode.ai) 2
+- These hard-deny policies in the global OpenCode config (`~/.config/opencode/opencode.json`); the agent files rely on them:
+
+```jsonc
+"policies": [
+  { "action": "tool.use", "resource": "shell:git push *", "effect": "deny" },
+  { "action": "tool.use", "resource": "shell:git reset --hard *", "effect": "deny" },
+  { "action": "tool.use", "resource": "shell:git clean *", "effect": "deny" },
+  { "action": "tool.use", "resource": "shell:sudo *", "effect": "deny" }
+]
+```
 
 ## Install
 
@@ -15,6 +25,14 @@ Put `bin/sheepdog` on your `PATH`, e.g.:
 ```sh
 ln -s "$PWD/bin/sheepdog" ~/.local/bin/sheepdog
 ```
+
+Install the agents:
+
+```sh
+ln -s "$PWD/agents" ~/.config/opencode/agents/sheepdog
+```
+
+Run `opencode service restart` afterwards.
 
 ## Commands
 

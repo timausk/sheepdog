@@ -72,9 +72,9 @@ Deno.test("wakeTask() queues one synthetic message on the live Lead session", as
 Deno.test("wakeTask() falls back to the newest top-level lead session of the project", async () => {
   const fake = fakeRunner({
     sessions: [
-      { id: "ses_child", agent: "lead", parentID: "ses_lead" },
-      { id: "ses_coder", agent: "coder" },
-      { id: "ses_lead", agent: "lead" },
+      { id: "ses_child", agent: "sheepdog/lead", parentID: "ses_lead" },
+      { id: "ses_coder", agent: "sheepdog/coder" },
+      { id: "ses_lead", agent: "sheepdog/lead" },
     ],
   });
   const result = await wakeTask(TASK, {

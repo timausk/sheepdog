@@ -2,7 +2,7 @@
 import type { Runner } from "../run.ts";
 import type { Task } from "../task/task.ts";
 import type { Outcome } from "../task/verify.ts";
-import { herdr } from "../herdr/open.ts";
+import { herdr, LEAD_AGENT } from "../herdr/open.ts";
 
 export type WakeResult =
   | { ok: true; session_id: string }
@@ -35,7 +35,7 @@ async function leadSessionId(
   const listed = await run("opencode", ["api", "get", path]);
   if (listed.code !== 0) return null;
   const sessions = parseSessions(listed.stdout);
-  const lead = sessions.find((s) => s.agent === "lead" && !s.parentID);
+  const lead = sessions.find((s) => s.agent === LEAD_AGENT && !s.parentID);
   return lead?.id ?? null;
 }
 
