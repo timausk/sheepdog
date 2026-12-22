@@ -10,5 +10,5 @@ Read `knowledge/index.md` first; read `knowledge/conventions.md` before writing 
 
 ## Git
 
-- Work on a feature branch off `trunk`.
+- Work on a feature branch off `trunk`; merge it by fast-forward.
 - Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`).
