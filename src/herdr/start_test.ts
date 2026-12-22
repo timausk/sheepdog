@@ -20,6 +20,7 @@ function fakeRunner(branch: string): Runner {
       Promise.resolve({ code: 0, stdout, stderr: "" });
     if (cmd === "git") {
       const ref = args[args.length - 1];
+      if (ref === "--porcelain") return ok("");
       if (ref === "HEAD") return ok(branch);
       if (ref.startsWith("refs/remotes/origin/HEAD")) return ok("origin/trunk");
     }
@@ -44,8 +45,17 @@ function fakeRunner(branch: string): Runner {
   };
 }
 
-/** Temp `HOME`; restores every variable it changes, including ones that were unset. */
-async function withHome(run: () => Promise<void>): Promise<void> {
+/** A `git status --porcelain` answering `stdout` with `code`, and the rest as `fakeRunner` would. */
+function statusRunner(stdout: string, code = 0): Runner {
+  const base = fakeRunner("feat/x");
+  return (cmd, args, opts) =>
+    cmd === "git" && args[args.length - 1] === "--porcelain"
+      ? Promise.resolve({ code, stdout, stderr: code === 0 ? "" : "fatal: not a repository" })
+      : base(cmd, args, opts);
+}
+
+/** Temp `HOME` with a `draft-fix-2.md` brief; restores every variable it changes, including ones that were unset. */
+async function withDraft(run: (draft: string) => Promise<void>): Promise<void> {
   const before = new Map<string, string | undefined>();
   const set = (key: string, value: string) => {
     if (!before.has(key)) before.set(key, Deno.env.get(key));
@@ -55,7 +65,10 @@ async function withHome(run: () => Promise<void>): Promise<void> {
   set("HOME", dir);
   set("HERDR_SOCKET_PATH", join(dir, "herdr.sock"));
   try {
-    await run();
+    const draft = join(dir, ".local", "state", "sheepdog", "tasks", "draft-fix-2.md");
+    await Deno.mkdir(join(dir, ".local", "state", "sheepdog", "tasks"), { recursive: true });
+    await Deno.writeTextFile(draft, "# brief\n");
+    await run(draft);
   } finally {
     for (const [key, value] of before) {
       if (value === undefined) Deno.env.delete(key);
@@ -64,13 +77,15 @@ async function withHome(run: () => Promise<void>): Promise<void> {
   }
 }
 
-Deno.test("startTask() moves the brief into the task directory", async () => {
-  await withHome(async () => {
-    const home = Deno.env.get("HOME")!;
-    const draft = join(home, ".local", "state", "sheepdog", "tasks", "draft-fix-2.md");
-    await Deno.mkdir(join(home, ".local", "state", "sheepdog", "tasks"), { recursive: true });
-    await Deno.writeTextFile(draft, "# brief\n");
+/** The refusal contract: the draft stays in place and no task is created. */
+async function assertRefused(draft: string, runner: Runner, reason: string): Promise<void> {
+  await assertRejects(() => startTask(PROJECT, draft, runner), Error, reason);
+  assertEquals(await Deno.readTextFile(draft), "# brief\n");
+  assertEquals(await listTasks(), []);
+}
 
+Deno.test("startTask() moves the brief into the task directory", async () => {
+  await withDraft(async (draft) => {
     const task = await startTask(PROJECT, draft, fakeRunner("feat/x"));
 
     assertEquals(await Deno.readTextFile(join(taskDir(task.id), "brief.md")), "# brief\n");
@@ -80,15 +95,15 @@ Deno.test("startTask() moves the brief into the task directory", async () => {
 });
 
 Deno.test("startTask() refused on a protected branch leaves the draft and creates no task", async () => {
-  await withHome(async () => {
-    const home = Deno.env.get("HOME")!;
-    const draft = join(home, ".local", "state", "sheepdog", "tasks", "draft-fix-2.md");
-    await Deno.mkdir(join(home, ".local", "state", "sheepdog", "tasks"), { recursive: true });
-    await Deno.writeTextFile(draft, "# brief\n");
+  await withDraft((draft) => assertRefused(draft, fakeRunner("trunk"), "protected"));
+});
 
-    await assertRejects(() => startTask(PROJECT, draft, fakeRunner("trunk")), Error, "protected");
+Deno.test("startTask() refused on uncommitted changes leaves the draft and creates no task", async () => {
+  await withDraft((draft) =>
+    assertRefused(draft, statusRunner(" M src/cli.ts\n?? notes.md\n"), "uncommitted changes")
+  );
+});
 
-    assertEquals(await Deno.readTextFile(draft), "# brief\n");
-    assertEquals(await listTasks(), []);
-  });
+Deno.test("startTask() refused when git status fails leaves the draft and creates no task", async () => {
+  await withDraft((draft) => assertRefused(draft, statusRunner("", 128), "git status failed"));
 });

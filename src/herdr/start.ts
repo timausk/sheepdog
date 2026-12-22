@@ -1,4 +1,4 @@
-/** One Coder per project: refuses a protected branch, an open task or a missing workspace. */
+/** One Coder per project: refuses a protected branch, uncommitted changes, an open task or a missing workspace. */
 import { join } from "@std/path";
 import type { Project } from "../project/config.ts";
 import type { Runner } from "../run.ts";
@@ -10,9 +10,10 @@ import { createSession, findWorkspace, herdr } from "./open.ts";
 export const CODER_AGENT = "sheepdog/coder";
 export const REVIEWER_AGENT = "sheepdog/reviewer";
 
-/** Starts a Coder on the brief and returns the task in `coding`; refuses a protected branch, an open task or a missing workspace before creating anything. */
+/** Starts a Coder on the brief and returns the task in `coding`; refuses a protected branch, uncommitted changes, an open task or a missing workspace before creating anything. */
 export async function startTask(project: Project, briefFile: string, run: Runner): Promise<Task> {
   await refuseProtectedBranch(project, run);
+  await refuseUncommittedChanges(project, run);
   await refuseOpenTask(project);
   const start = await findStart(project, run);
   const task = await createTask({ name: "coder", project_id: project.id });
@@ -31,6 +32,21 @@ async function refuseProtectedBranch(project: Project, run: Runner): Promise<voi
   if (reason) {
     throw new Error(
       `Cannot start a task for "${project.name}": ${reason} (switch to a feature branch)`,
+    );
+  }
+}
+
+/** Keeps two tasks out of one diff. */
+async function refuseUncommittedChanges(project: Project, run: Runner): Promise<void> {
+  const status = await run("git", ["-C", project.id, "status", "--porcelain"]);
+  if (status.code !== 0) {
+    throw new Error(
+      `Cannot start a task for "${project.name}": git status failed (${status.stderr.trim()})`,
+    );
+  }
+  if (status.stdout.trim()) {
+    throw new Error(
+      `Cannot start a task for "${project.name}": the checkout has uncommitted changes (commit or stash them first)`,
     );
   }
 }

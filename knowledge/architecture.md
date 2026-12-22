@@ -41,7 +41,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 
 ## `task start`
 
-`task start <project> <brief-file>` refuses a protected branch and any open task on the project (one Coder slot), both before anything is created. It then moves the brief into the new task directory as `brief.md` with `Deno.rename`, so the draft is gone and `task clean` never sees drafts. It never creates a workspace; a missing one must be opened first.
+`task start <project> <brief-file>` refuses a protected branch, uncommitted changes and any open task on the project (one Coder slot), all before anything is created. It then moves the brief into the new task directory as `brief.md` with `Deno.rename`, so the draft is gone and `task clean` never sees drafts. It never creates a workspace; a missing one must be opened first.
 
 Invariants:
 - Herdr status events carry no task id, so an event belongs to the newest open task on that socket + pane. `transitionTask()` enforces one open task per worker pane.
