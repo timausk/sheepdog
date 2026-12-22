@@ -21,7 +21,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 | `src/task/fix.ts` | `fixTask()`: `task fix` — re-engages the task's Coder, renames `impl.md`, next round, back to `coding` |
 | `src/herdr/branch.ts` | `protectedBranchReason()`: refuses a protected, default or detached branch |
 | `src/herdr/plugin.ts` | `ensurePluginLinked()`: the `setup` link |
-| `src/opencode/agents.ts` | `ensureAgentsLinked()`: the `setup` link of `agents/` into OpenCode's agents folder, `~/.config/opencode/agents/sheepdog` (or under `$XDG_CONFIG_HOME` if set) |
+| `src/opencode/agents.ts` | `ensureAgentsLinked()`: the `setup` link of this checkout's `agents/` into `~/.config/opencode/agents/sheepdog` (or under `$XDG_CONFIG_HOME` if set); never overwrites |
 | `src/hook/hook.ts` | `hook` subcommand: plugin env, worker status events, startup reconciliation |
 | `src/hook/worker.ts` | pure routing of a Herdr status event to the open task on that socket + pane |
 | `src/hook/wake.ts` | Lead wake via the OpenCode synthetic API |
@@ -31,7 +31,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 
 ## Event pipeline
 
-`setup` links `plugin/` (`herdr plugin link <repo>/plugin`); the plugin runs `plugin/hook.sh` on `[[startup]]` and on `pane.agent_status_changed`, and the shim runs `../bin/sheepdog hook` from the checkout. It also ensures the agents link into OpenCode's agents folder, `~/.config/opencode/agents/sheepdog` (or under `$XDG_CONFIG_HOME` if set), pointing at the checkout's `agents/`: a missing link is created, a correct one reports ok, and anything else (a file, a directory, a link elsewhere) is reported as a clash and left untouched.
+`setup` links `plugin/` (`herdr plugin link <repo>/plugin`); the plugin runs `plugin/hook.sh` on `[[startup]]` and on `pane.agent_status_changed`, and the shim runs `../bin/sheepdog hook` from the checkout. It also ensures the agents link (see `ensureAgentsLinked()`): a missing link is created, a correct one reports ok, and anything else (a file, a directory, a link elsewhere or dangling) is reported as a clash and left untouched.
 
 - Status event: `routeEvent()` → `outcomeForWorkerSignal()` (verdict line) → wake. The hook never calls `transitionTask()`; all task-state moves belong to the CLI verbs (`task start`, `checks`, `review`, `task fix`, `task done`), which the Lead runs from `agents/lead.md`.
 - Wake target: the project's workspace (label = project name) and its agent `lead-<workspace id>`; the live session comes from `herdr agent get <lead>`, else the project's newest `sheepdog/lead` session.
@@ -41,7 +41,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 
 ## `task start`
 
-`task start <project> <brief-file>` refuses a protected branch (`protectedBranchReason()`: `origin/HEAD`, `main`, `master`, `develop`, `trunk`; a detached HEAD fails closed) and any open task on the project (one Coder slot), copies the brief to `brief.md` with `Deno.copyFile`, so it is byte-for-byte identical (`task clean` finds the Lead's draft by exact content — `startTask` must never rewrite a brief), then reuses the `open` workspace lookup: a new `Coder` tab, an OpenCode session with `sheepdog/coder` and `models.coder`, `herdr agent start`, `herdr agent prompt … --wait --until working --until blocked`, and `queued → coding` with the worker (the session's socket path). It never creates a workspace; a missing one must be opened first.
+`task start <project> <brief-file>` refuses a protected branch and any open task on the project (one Coder slot), both before anything is created. It then moves the brief into the new task directory as `brief.md` with `Deno.rename`, so the draft is gone and `task clean` never sees drafts. It never creates a workspace; a missing one must be opened first.
 
 Invariants:
 - Herdr status events carry no task id, so an event belongs to the newest open task on that socket + pane. `transitionTask()` enforces one open task per worker pane.
@@ -69,4 +69,4 @@ Invariants:
 Known risks:
 - Renaming a project workspace label by hand makes `open` create a new workspace rather than reuse the renamed one.
 - Herdr workspace ids increase within a server's lifetime (a closed `w1` is not reused); [unverified] whether they stay unique across a server restart.
-- `open` and the hook both derive the Lead (same label match, `leadAgentName()`); a change to that rule must change both — step 5 consolidates them.
+- `open` and the hook both derive the Lead (same label match, `leadAgentName()`); a change to that rule must change both.

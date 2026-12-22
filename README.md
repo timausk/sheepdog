@@ -32,7 +32,7 @@ Then run `sheepdog setup` once.
 
 | Command | What it does |
 |---|---|
-| `sheepdog setup` | Configure once; checks integrations, links the plugin and the agents (this checkout's `agents/` into OpenCode's agents folder, `~/.config/opencode/agents/sheepdog`, or under `$XDG_CONFIG_HOME` if set). |
+| `sheepdog setup` | Configure Sheepdog and link its plugin and agents. |
 | `sheepdog project add <path>` | Register a directory and choose checks/models. |
 | `sheepdog open <project>` | Open the workspace, start/resume the Lead, and re-post pending wakes. |
 
@@ -44,19 +44,19 @@ The Lead starts Coders and Herdr fires the hook; you rarely run these by hand.
 
 | Command | What it does |
 |---|---|
-| `sheepdog task start <project> <brief-file>` | Create a task and start a Coder on the brief in the project workspace. |
-| `sheepdog checks <task-id>` | Run the project's checks for a `coding` task, log to `<task dir>/checks.log`, then `coding` → `checks`. |
-| `sheepdog review <task-id>` | Start a fresh Reviewer tab on the task's diff (`<task dir>/diff.patch`), then `checks` → `review`. |
-| `sheepdog task fix <task-id> <fix-brief>` | Re-engage the task's own Coder on a fix round (`<task dir>/fix-<round>.md`), then back to `coding` with the next round. |
-| `sheepdog task done <task-id>` | Close a reviewed task after an `approve`, `review` → `done`. |
-| `sheepdog task clean <task-id> [--closed]` | Remove a `done` task's working files (needs `summary.md`), keeping `status.json`, `brief.md`, `summary.md` and the reviews; `--closed` removes the whole task directory. |
+| `sheepdog task start <project> <brief-file>` | Move the brief into a new task and start a Coder. |
+| `sheepdog checks <task-id>` | Run the project's checks. |
+| `sheepdog review <task-id>` | Start a fresh Reviewer on the diff. |
+| `sheepdog task fix <task-id> <fix-brief>` | Send the Coder a fix brief. |
+| `sheepdog task done <task-id>` | Close an approved task. |
+| `sheepdog task clean <task-id> [--closed]` | Delete a done task's working files; `--closed` deletes the whole task. |
 | `sheepdog hook` | Herdr entry point; wakes the Lead, never changes task state. |
 
 ## Where things live
 
 - Config: `${XDG_CONFIG_HOME:-~/.config}/sheepdog/config.jsonc` (`project_roots`). `SHEEPDOG_CONFIG` overrides the path.
 - Project entries: `projects/` next to the config file (`<config dir>/projects/`, one `.jsonc` per project).
-- Machine state: `~/.local/state/sheepdog/` (`tasks/` for task status and artefacts, `state/` for hook runtime files).
+- Machine state: `~/.local/state/sheepdog/` (`tasks/` for task status and artefacts, `hook.log` for hook history).
 - Secrets never go into Sheepdog config; they stay in OpenCode auth, environment variables or the keychain.
 
 ## Development
