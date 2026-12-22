@@ -5,6 +5,7 @@ import type { Project } from "../project/config.ts";
 import type { Runner } from "../run.ts";
 import type { Task } from "./task.ts";
 import { callerLead, readTask, taskDir, transitionTask } from "./task.ts";
+import { checksPassed } from "./checks.ts";
 import { findStart, promptWorker, REVIEWER_AGENT, startWorker } from "../herdr/start.ts";
 
 /** Starts a Reviewer on the task's diff and returns the task in `review`; refuses unless the checks passed or with no workspace. */
@@ -45,11 +46,7 @@ async function refuseUnchecked(task: Task): Promise<void> {
   if (task.state !== "checks") {
     throw new Error(`Cannot review "${task.id}": it is ${task.state}, not checks`);
   }
-  const log = await Deno.readTextFile(join(taskDir(task.id), "checks.log")).catch((e) => {
-    if (e instanceof Deno.errors.NotFound) return null;
-    throw e;
-  });
-  if (!log?.trimEnd().endsWith("exit: 0")) {
+  if (!await checksPassed(task)) {
     throw new Error(`Cannot review "${task.id}": its checks.log does not end with exit: 0`);
   }
 }

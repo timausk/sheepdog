@@ -1,7 +1,7 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertRejects } from "@std/assert";
 import { join } from "@std/path";
 import type { Project } from "../project/config.ts";
-import { checksTask } from "./checks.ts";
+import { checksPassed, checksTask } from "./checks.ts";
 import { createTask, readTask, taskDir, transitionTask } from "./task.ts";
 
 const PROJECT: Project = {
@@ -61,6 +61,22 @@ Deno.test("checksTask() logs both streams and the exit code, and the task stays 
     const failed = await checksTask(id, PROJECT, fake({ code: 3, stdout: "", stderr: "boom\n" }));
     assertEquals([failed.passed, failed.code], [false, 3]);
     assertEquals(await Deno.readTextFile(log), "boom\nexit: 3\n");
+  } finally {
+    Deno.env.set("HOME", home);
+  }
+});
+
+Deno.test("checksTask() leaves no green log behind when a later run is interrupted", async () => {
+  const home = Deno.env.get("HOME")!;
+  Deno.env.set("HOME", await Deno.makeTempDir());
+  try {
+    const { id } = await createTask({ name: "stale", project_id: PROJECT.id });
+    await transitionTask(id, { to: "coding" });
+    await Deno.writeTextFile(join(taskDir(id), "checks.log"), "ok\nexit: 0\n");
+
+    const interrupted = () => Promise.reject(new Error("interrupted"));
+    await assertRejects(() => checksTask(id, PROJECT, interrupted), Error, "interrupted");
+    assertEquals(await checksPassed(await readTask(id)), false);
   } finally {
     Deno.env.set("HOME", home);
   }
