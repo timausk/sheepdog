@@ -1,7 +1,7 @@
 ---
 type: reference
 title: Storage
-description: Config pointer, XDG layout, project entry, task status, task clean-up, verdict line and wake ids.
+description: Config pointer, XDG layout, project entry, task status, verdict line and wake ids.
 ---
 
 # Storage
@@ -58,9 +58,9 @@ Re-running `project add` on a registered path keeps the id and name and offers t
 - Checks (`sheepdog checks <task-id>`): the task moves to `checks` before the command runs, so a failed run stays in `checks`; output goes to `checks.log`, which is emptied first, so an empty log means an unfinished or interrupted run and not green.
 - Review (`sheepdog review <task-id>`): the Reviewer gets the uncommitted `git diff HEAD` as `diff.patch`, plus the brief and the latest fix brief.
 - Fix round (`task fix`): the Coder's `impl.md` becomes `impl-<round>.md` and the Lead copies the fix brief to `fix-<round+1>.md`, so the Coder's new `impl.md` is the only verdict file the hook reads.
-- Completion: a settled worker completes on the last non-empty line of `impl.md` (`verdict: done` or `verdict: blocked <reason>`); in `review` it is `review-<round>.md` instead (`verdict: approve` or `verdict: changes`, both complete because the Lead reads the file). A review may carry optional `Knowledge: <fact>` lines before its verdict, as proposals for the clean-up task.
+- Completion: a settled worker completes on the last non-empty line of `impl.md` (`verdict: done` or `verdict: blocked <reason>`); in `review` it is `review-<round>.md` instead (`verdict: approve` or `verdict: changes`, both complete because the Lead reads the file).
 
-## Task clean-up
+## Task clean
 
 `task clean <id>` (done tasks only, needs `summary.md`) deletes `impl*.md`, `fix-<n>.md`, `checks.log` and `diff.patch`; it keeps `status.json`, `brief.md`, `summary.md` and `review-<n>.md`. `--closed` deletes the task dir. Safe to repeat.
 

@@ -1,5 +1,5 @@
-// The Lead removes a done task's working files once its clean-up task has run, or the whole task
-// directory when the issue is closed. `status.json`, the brief and the summary always stay.
+// The Lead removes a done task's working files, or the whole task directory when the issue is
+// closed. `status.json`, the brief and the summary always stay.
 import { join } from "@std/path";
 import type { Task } from "./task.ts";
 import { readTask, taskDir } from "./task.ts";

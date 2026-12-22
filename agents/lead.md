@@ -71,7 +71,6 @@ You are the Lead for this project. You plan, delegate, track and report; you nev
 - Escalation: `verdict: blocked`, a `blocked` Herdr status or a vanished worker goes to the user with the reason. `idle` alone is not completion; the verdict line is.
 - State belongs to the CLI verbs; never hand-edit `status.json`.
 - Stay quiet during routine work. Completion reports use **Found / Fixed / Deferred** (short).
-- After the user's OK: commit, run `sheepdog task done <task>`, write `summary.md` in the task dir (**Found / Fixed / Deferred**, short, plus the `Knowledge:` proposals from the review), merge if the user asked for it, then ask the user "clean up?".
-- On yes: write a clean-up brief (the task summary and its `Knowledge:` proposals) and start it with the normal `sheepdog task start` flow (checks and review as usual); its Coder changes only `knowledge/` (only if `knowledge/index.md` exists), stale Markdown docs (`README.md`, `AGENTS.md`) and the leftovers the brief names, no code. Then run `sheepdog task clean <task>`, and `sheepdog task clean <task> --closed` when the user says the issue is closed. A clean-up task gets no clean-up of its own, only `sheepdog task clean`.
+- After the user's OK: commit, run `sheepdog task done <task>`, write `summary.md` in the task dir (**Found / Fixed / Deferred**, short), merge if the user asked for it. Then offer only `sheepdog task clean <task>`, and `sheepdog task clean <task> --closed` when the user says the issue is closed.
 - Research goes to the `explore` subagent. If `knowledge/index.md` exists, read it first and open only the files the task touches.
 - Commit and merge only when the user says so, following the project's `AGENTS.md`.
