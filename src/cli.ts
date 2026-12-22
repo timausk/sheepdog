@@ -26,7 +26,7 @@ import type { Resume } from "./hook/resume.ts";
 import { resumeProject } from "./hook/resume.ts";
 import type { Runner } from "./run.ts";
 import { run } from "./run.ts";
-import { checksTask } from "./task/checks.ts";
+import { checksPassed, checksTask } from "./task/checks.ts";
 import { startReview } from "./task/review.ts";
 import { readTask, taskDir, transitionTask } from "./task/task.ts";
 import { fixTask } from "./task/fix.ts";
@@ -49,7 +49,8 @@ lead and herdr:
   sheepdog review <task-id>      start a fresh Reviewer on the task's diff, task: checks → review
   sheepdog task fix <task-id> <fix-brief>
                                  re-engage the task's Coder on a fix round, task back to coding
-  sheepdog task done <task-id>   close a reviewed task, task: review → done
+  sheepdog task done <task-id> [--no-review]
+                                 close a reviewed task; --no-review: one with green checks
   sheepdog task clean <task-id> [--closed]
                                  remove a done task's working files, or its whole directory
   sheepdog hook                  run a Herdr plugin hook
@@ -57,7 +58,8 @@ lead and herdr:
 env: SHEEPDOG_CONFIG overrides the config file path (default ${configPath()})
 state: ${stateDir()}`;
 
-async function main(args: string[]): Promise<number> {
+/** Sends one argv to the matching command; returns the exit code. */
+export async function main(args: string[]): Promise<number> {
   const [cmd, sub, arg] = args;
   if (cmd === "setup") return await setup();
   if (cmd === "project" && sub === "add") {
@@ -66,7 +68,12 @@ async function main(args: string[]): Promise<number> {
   if (cmd === "open") return await open(sub).then(() => 0);
   if (cmd === "task" && sub === "start") return await taskStart(arg, args[3]);
   if (cmd === "task" && sub === "fix") return await taskFix(arg, args[3]);
-  if (cmd === "task" && sub === "done") return await taskDone(arg);
+  if (cmd === "task" && sub === "done") {
+    const rest = args.slice(2);
+    return await taskDone(rest.find((a) => !a.startsWith("--")), {
+      noReview: rest.includes("--no-review"),
+    });
+  }
   if (cmd === "task" && sub === "clean") {
     const rest = args.slice(2);
     return await taskClean(rest.find((a) => !a.startsWith("--")), {
@@ -396,13 +403,20 @@ async function taskFix(
   return 0;
 }
 
-async function taskDone(taskId: string | undefined): Promise<number> {
+async function taskDone(
+  taskId: string | undefined,
+  { noReview }: { noReview: boolean },
+): Promise<number> {
   if (!taskId) {
-    throw new Error("Missing task: usage is `sheepdog task done <task-id>`");
+    throw new Error("Missing task: usage is `sheepdog task done <task-id> [--no-review]`");
   }
   const task = await readTask(taskId);
-  if (task.state !== "review") {
+  const skip = noReview && task.state === "checks";
+  if (task.state !== "review" && !skip) {
     throw new Error(`Cannot close "${taskId}": it is ${task.state}, not review`);
+  }
+  if (skip && !await checksPassed(task)) {
+    throw new Error(`Cannot close "${taskId}": its checks.log does not end with exit: 0`);
   }
   const moved = await transitionTask(taskId, { to: "done" });
   if (!moved.ok) throw new Error(moved.reason);

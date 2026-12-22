@@ -54,7 +54,7 @@ Re-running `project add` on a registered path keeps the id and name and offers t
 ```
 
 - `lead` is the chat that ran `task start`, `checks`, `review` or `task fix`, taken from `OPENCODE_SESSION_ID`; every one of them rewrites it, and a run outside OpenCode leaves it as it was. It is absent in tasks written before the hook woke by session, and the hook then logs a failed wake.
-- States (`TRANSITIONS`): `queued → coding → checks → review → done`, `checks`/`review → coding` for fix loops, any state but `done` → `blocked`, and `blocked` back to any working state.
+- States (`TRANSITIONS`): `queued → coding → checks → review → done`, `checks → done` with `task done --no-review` (green checks only), `checks`/`review → coding` for fix loops, any state but `done` → `blocked`, and `blocked` back to any working state.
 - Checks (`sheepdog checks <task-id>`): the task moves to `checks` before the command runs, so a failed run stays in `checks`; output goes to `checks.log`.
 - Review (`sheepdog review <task-id>`): the Reviewer gets the uncommitted `git diff HEAD` as `diff.patch`, plus the brief and the latest fix brief.
 - Fix round (`task fix`): the Coder's `impl.md` becomes `impl-<round>.md` and the Lead copies the fix brief to `fix-<round+1>.md`, so the Coder's new `impl.md` is the only verdict file the hook reads.

@@ -17,7 +17,7 @@ export type TaskState =
 export const TRANSITIONS: Record<TaskState, TaskState[]> = {
   queued: ["coding", "blocked"],
   coding: ["checks", "blocked"],
-  checks: ["review", "coding", "blocked"],
+  checks: ["review", "done", "coding", "blocked"],
   review: ["done", "coding", "blocked"],
   done: [],
   blocked: ["queued", "coding", "checks", "review"],

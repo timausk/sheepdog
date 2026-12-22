@@ -48,7 +48,7 @@ The Lead starts Coders and Herdr fires the hook; you rarely run these by hand.
 | `sheepdog checks <task-id>` | Run the project's checks. |
 | `sheepdog review <task-id>` | Start a fresh Reviewer on the diff. |
 | `sheepdog task fix <task-id> <fix-brief>` | Send the Coder a fix brief. |
-| `sheepdog task done <task-id>` | Close an approved task. |
+| `sheepdog task done <task-id> [--no-review]` | Close an approved task; `--no-review` closes one with green checks. |
 | `sheepdog task clean <task-id> [--closed]` | Delete a done task's working files; `--closed` deletes the whole task. |
 | `sheepdog hook` | Herdr entry point; wakes the Lead, never changes task state. |
 

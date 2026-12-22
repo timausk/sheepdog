@@ -1,8 +1,9 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { join } from "@std/path";
-import { pickProject, setupPluginLink, suggestRoot, verifyHerdr } from "./cli.ts";
+import { main, pickProject, setupPluginLink, suggestRoot, verifyHerdr } from "./cli.ts";
 import type { Project } from "./project/config.ts";
 import type { Result, Runner } from "./run.ts";
+import { createTask, readTask, taskDir, transitionTask } from "./task/task.ts";
 
 function project(id: string, name: string): Project {
   return {
@@ -170,4 +171,41 @@ Deno.test("setupPluginLink() reports missing Herdr and skips plugin link", async
   // A skip is only the problems restated; the test above pins plugin link is not run.
   assertEquals(result.message.startsWith("skipped Herdr plugin link:"), true);
   assertEquals(calls.some((c) => c.includes("plugin link")), false);
+});
+
+Deno.test("main() closes a reviewed task, or a green one with --no-review, and refuses the rest", async () => {
+  const home = Deno.env.get("HOME")!;
+  Deno.env.set("HOME", await Deno.makeTempDir());
+  const [flag, green, red] = ["--no-review", "ok\nexit: 0\n", "boom\nexit: 1\n"];
+  const route = ["coding", "checks", "review"] as const;
+  const cases: {
+    state: typeof route[number];
+    log?: string;
+    before?: string[];
+    after?: string[];
+    error?: string;
+  }[] = [
+    { state: "checks", log: green, before: [flag] },
+    { state: "checks", log: green, after: [flag] },
+    { state: "review", log: green },
+    { state: "review", log: green, after: [flag] },
+    { state: "checks", log: green, error: "it is checks, not review" },
+    { state: "checks", log: red, after: [flag], error: "does not end with exit: 0" },
+    { state: "checks", after: [flag], error: "does not end with exit: 0" },
+    { state: "coding", log: green, after: [flag], error: "it is coding, not review" },
+  ];
+  try {
+    for (const [i, { state, log, before = [], after = [], error }] of cases.entries()) {
+      const { id } = await createTask({ name: `done-${i}`, project_id: "a" });
+      for (const to of route.slice(0, route.indexOf(state) + 1)) await transitionTask(id, { to });
+      if (log) await Deno.writeTextFile(join(taskDir(id), "checks.log"), log);
+
+      const close = () => main(["task", "done", ...before, id, ...after]);
+      if (error) await assertRejects(close, Error, error);
+      else assertEquals(await close(), 0);
+      assertEquals((await readTask(id)).state, error ? state : "done");
+    }
+  } finally {
+    Deno.env.set("HOME", home);
+  }
 });
