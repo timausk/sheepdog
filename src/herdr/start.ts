@@ -16,7 +16,7 @@ export async function startTask(project: Project, briefFile: string, run: Runner
   await refuseOpenTask(project);
   const start = await findStart(project, run);
   const task = await createTask({ name: "coder", project_id: project.id });
-  await Deno.copyFile(briefFile, join(taskDir(task.id), "brief.md"));
+  await Deno.rename(briefFile, join(taskDir(task.id), "brief.md"));
   return await startCoder({ ...start, task, run });
 }
 

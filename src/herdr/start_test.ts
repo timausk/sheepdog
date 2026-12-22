@@ -1,0 +1,94 @@
+import { assertEquals, assertRejects } from "@std/assert";
+import { join } from "@std/path";
+import type { Project } from "../project/config.ts";
+import type { Result, Runner } from "../run.ts";
+import { listTasks, taskDir } from "../task/task.ts";
+import { startTask } from "./start.ts";
+
+const PROJECT: Project = {
+  id: "/repo",
+  name: "acme/shop",
+  checks: "just check",
+  models: { lead: "p/lead", coder: "p/coder", reviewer: "p/reviewer" },
+  tracker: null,
+};
+
+/** A Runner answering `git`, `herdr` and `opencode` as a workspace `w1` with an idle pane would. */
+function fakeRunner(branch: string): Runner {
+  return (cmd, args) => {
+    const ok = (stdout: string): Promise<Result> =>
+      Promise.resolve({ code: 0, stdout, stderr: "" });
+    if (cmd === "git") {
+      const ref = args[args.length - 1];
+      if (ref === "HEAD") return ok(branch);
+      if (ref.startsWith("refs/remotes/origin/HEAD")) return ok("origin/trunk");
+    }
+    if (cmd === "herdr") {
+      if (args[0] === "workspace" && args[1] === "list") {
+        return ok(
+          JSON.stringify({ result: { workspaces: [{ workspace_id: "w1", label: "acme/shop" }] } }),
+        );
+      }
+      if (args[0] === "tab" && args[1] === "create") {
+        return ok(JSON.stringify({ result: { root_pane: { pane_id: "w1:p2" } } }));
+      }
+      if (args[0] === "agent" && args[1] === "start") {
+        return ok(JSON.stringify({ result: { agent: { name: args[2] } } }));
+      }
+      if (args[0] === "agent" && args[1] === "prompt") return ok(JSON.stringify({ result: {} }));
+    }
+    if (cmd === "opencode") {
+      return ok(JSON.stringify({ data: { id: "ses_test" } }));
+    }
+    return Promise.resolve({ code: 127, stdout: "", stderr: `Cannot find command "${cmd}"` });
+  };
+}
+
+/** Temp `HOME`; restores every variable it changes, including ones that were unset. */
+async function withHome(run: () => Promise<void>): Promise<void> {
+  const before = new Map<string, string | undefined>();
+  const set = (key: string, value: string) => {
+    if (!before.has(key)) before.set(key, Deno.env.get(key));
+    Deno.env.set(key, value);
+  };
+  const dir = await Deno.makeTempDir();
+  set("HOME", dir);
+  set("HERDR_SOCKET_PATH", join(dir, "herdr.sock"));
+  try {
+    await run();
+  } finally {
+    for (const [key, value] of before) {
+      if (value === undefined) Deno.env.delete(key);
+      else Deno.env.set(key, value);
+    }
+  }
+}
+
+Deno.test("startTask() moves the brief into the task directory", async () => {
+  await withHome(async () => {
+    const home = Deno.env.get("HOME")!;
+    const draft = join(home, ".local", "state", "sheepdog", "tasks", "draft-fix-2.md");
+    await Deno.mkdir(join(home, ".local", "state", "sheepdog", "tasks"), { recursive: true });
+    await Deno.writeTextFile(draft, "# brief\n");
+
+    const task = await startTask(PROJECT, draft, fakeRunner("feat/x"));
+
+    assertEquals(await Deno.readTextFile(join(taskDir(task.id), "brief.md")), "# brief\n");
+    assertEquals(await Deno.stat(draft).catch(() => null), null);
+    assertEquals(task.state, "coding");
+  });
+});
+
+Deno.test("startTask() refused on a protected branch leaves the draft and creates no task", async () => {
+  await withHome(async () => {
+    const home = Deno.env.get("HOME")!;
+    const draft = join(home, ".local", "state", "sheepdog", "tasks", "draft-fix-2.md");
+    await Deno.mkdir(join(home, ".local", "state", "sheepdog", "tasks"), { recursive: true });
+    await Deno.writeTextFile(draft, "# brief\n");
+
+    await assertRejects(() => startTask(PROJECT, draft, fakeRunner("trunk")), Error, "protected");
+
+    assertEquals(await Deno.readTextFile(draft), "# brief\n");
+    assertEquals(await listTasks(), []);
+  });
+});
