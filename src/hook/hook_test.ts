@@ -15,11 +15,10 @@ const PROJECT = {
   tracker: null,
 };
 
-/** Herdr with one project workspace and Lead, plus the OpenCode synthetic endpoint. */
+/** Herdr's live panes plus the OpenCode synthetic endpoint; the Lead itself comes from the task. */
 function fakeRunner(
-  { wakes, live = true, livePanes = [], wakeFails = false }: {
+  { wakes, livePanes = [], wakeFails = false }: {
     wakes: Array<Record<string, unknown>>;
-    live?: boolean;
     livePanes?: string[];
     wakeFails?: boolean;
   },
@@ -32,24 +31,6 @@ function fakeRunner(
         stdout: JSON.stringify({ result: value }),
         stderr: "",
       });
-    if (cmd === "herdr" && args[0] === "workspace" && args[1] === "list") {
-      return result({
-        workspaces: [{ workspace_id: "w9", label: PROJECT.name }],
-      });
-    }
-    if (cmd === "herdr" && args[0] === "agent" && args[1] === "get") {
-      return live
-        ? result({
-          agent: { pane_id: "w9:p1", agent_session: { value: "ses_lead" } },
-        })
-        : Promise.resolve({
-          code: 1,
-          stdout: JSON.stringify({
-            error: { code: "agent_not_found", message: "no agent" },
-          }),
-          stderr: "",
-        });
-    }
     if (cmd === "herdr" && args[0] === "agent" && args[1] === "list") {
       return result({ agents: livePanes.map((pane_id) => ({ pane_id })) });
     }
@@ -123,6 +104,7 @@ Deno.test("hook() wakes the Lead when a worker settles with a verdict and never 
     await transitionTask(task.id, {
       to: "coding",
       worker: { socket_path: SOCKET, pane_id: "w1:p2" },
+      lead: { session_id: "ses_chat" },
     });
     await Deno.writeTextFile(
       join(taskDir(task.id), "impl.md"),
@@ -140,7 +122,7 @@ Deno.test("hook() wakes the Lead when a worker settles with a verdict and never 
     assertEquals(wakes.map((w) => w.id), [
       `msg_${task.id.replaceAll("-", "_")}_r1_coding_complete`,
     ]);
-    assertEquals(wakes[0].path, "/api/session/ses_lead/synthetic");
+    assertEquals(wakes[0].path, "/api/session/ses_chat/synthetic");
     assertEquals(wakes[0].delivery, "queue");
 
     const log = await Deno.readTextFile(hookLog());
@@ -160,6 +142,7 @@ Deno.test("hook() wakes the Lead once a Reviewer's review-<round>.md ends with a
     await transitionTask(task.id, {
       to: "review",
       worker: { socket_path: SOCKET, pane_id: "w1:p3" },
+      lead: { session_id: "ses_chat" },
     });
     const wakes: Array<Record<string, unknown>> = [];
     const run = fakeRunner({ wakes });
@@ -232,6 +215,7 @@ Deno.test("hook() wakes a Lead on startup only for tasks whose worker pane has v
     await transitionTask(gone.id, {
       to: "coding",
       worker: { socket_path: SOCKET, pane_id: "w1:p2" },
+      lead: { session_id: "ses_chat" },
     });
     await transitionTask(alive.id, {
       to: "coding",
@@ -272,6 +256,7 @@ Deno.test("hook() logs a failed wake as an error and exits non-zero", async () =
     await transitionTask(task.id, {
       to: "coding",
       worker: { socket_path: SOCKET, pane_id: "w1:p2" },
+      lead: { session_id: "ses_chat" },
     });
     await Deno.writeTextFile(
       join(taskDir(task.id), "impl.md"),
@@ -291,6 +276,51 @@ Deno.test("hook() logs a failed wake as an error and exits non-zero", async () =
       "blocked",
       "opencode api failed: service unavailable",
     ]);
+  });
+});
+
+Deno.test("hook() logs a failed wake with its reason for a task without a saved Lead session, also on startup", async () => {
+  await withSetup(async () => {
+    const task = await createTask({
+      name: "coder",
+      project_id: PROJECT.id,
+      now: NOW,
+    });
+    await transitionTask(task.id, {
+      to: "coding",
+      worker: { socket_path: SOCKET, pane_id: "w1:p2" },
+    });
+    await Deno.writeTextFile(
+      join(taskDir(task.id), "impl.md"),
+      "verdict: done\n",
+    );
+    const wakes: Array<Record<string, unknown>> = [];
+    const run = fakeRunner({ wakes, livePanes: ["w9:p1"] });
+
+    assertEquals(await hook({ env: statusEnv("w1:p2", "done"), run }), 1);
+    const status = JSON.parse(
+      (await Deno.readTextFile(hookLog())).trim().split("\n").pop()!,
+    );
+    assertEquals([status.task_id, status.wake.ok], [task.id, false]);
+    assertEquals(String(status.error).includes("no Lead session saved"), true);
+
+    assertEquals(
+      await hook({
+        env: env({
+          HERDR_PLUGIN_EVENT: "startup",
+          HERDR_SOCKET_PATH: SOCKET,
+          HERDR_BIN_PATH: "/fake/herdr",
+        }),
+        run,
+      }),
+      1,
+    );
+    const startup = JSON.parse(
+      (await Deno.readTextFile(hookLog())).trim().split("\n").pop()!,
+    );
+    assertEquals(startup.event, "startup");
+    assertEquals(String(startup.error).includes("no Lead session saved"), true);
+    assertEquals(wakes, []);
   });
 });
 

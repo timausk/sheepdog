@@ -6,7 +6,7 @@ import type { Runner } from "../run.ts";
 // deno-lint-ignore no-explicit-any
 type Json = any;
 
-export const LEAD_AGENT = "sheepdog/lead";
+const LEAD_AGENT = "sheepdog/lead";
 
 /** Returns null for `*_not_found` and throws on any other Herdr error. */
 export async function herdr(run: Runner, args: string[]): Promise<Json | null> {
@@ -64,7 +64,7 @@ export async function findWorkspace(project: Project, run: Runner): Promise<stri
   return typeof match?.workspace_id === "string" ? match.workspace_id : null;
 }
 
-export function leadAgentName(workspace_id: string): string {
+function leadAgentName(workspace_id: string): string {
   return `lead-${workspace_id}`.toLowerCase().replace(/[^a-z0-9_-]/g, "-")
     .slice(0, 32);
 }

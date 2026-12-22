@@ -2,7 +2,8 @@ import { assertEquals, assertRejects } from "@std/assert";
 import { join } from "@std/path";
 import type { Project } from "../project/config.ts";
 import type { Result, Runner } from "../run.ts";
-import { listTasks, taskDir } from "../task/task.ts";
+import { listTasks, readTask, taskDir, transitionTask } from "../task/task.ts";
+import { startReview } from "../task/review.ts";
 import { startTask } from "./start.ts";
 
 const PROJECT: Project = {
@@ -91,6 +92,54 @@ Deno.test("startTask() moves the brief into the task directory", async () => {
     assertEquals(await Deno.readTextFile(join(taskDir(task.id), "brief.md")), "# brief\n");
     assertEquals(await Deno.stat(draft).catch(() => null), null);
     assertEquals(task.state, "coding");
+  });
+});
+
+Deno.test("startTask() saves the chat that ran it", async () => {
+  await withDraft(async (draft) => {
+    const before = Deno.env.get("OPENCODE_SESSION_ID");
+    try {
+      Deno.env.set("OPENCODE_SESSION_ID", "ses_lead_chat");
+      const task = await startTask(PROJECT, draft, fakeRunner("feat/x"));
+      assertEquals((await readTask(task.id)).lead, { session_id: "ses_lead_chat" });
+    } finally {
+      if (before === undefined) Deno.env.delete("OPENCODE_SESSION_ID");
+      else Deno.env.set("OPENCODE_SESSION_ID", before);
+    }
+  });
+});
+
+Deno.test("startTask() outside OpenCode creates the task without a chat", async () => {
+  await withDraft(async (draft) => {
+    const before = Deno.env.get("OPENCODE_SESSION_ID");
+    try {
+      Deno.env.delete("OPENCODE_SESSION_ID");
+      const task = await startTask(PROJECT, draft, fakeRunner("feat/x"));
+      assertEquals((await readTask(task.id)).lead, undefined);
+    } finally {
+      if (before === undefined) Deno.env.delete("OPENCODE_SESSION_ID");
+      else Deno.env.set("OPENCODE_SESSION_ID", before);
+    }
+  });
+});
+
+Deno.test("startReview() saves the chat that ran it, also after checks left none", async () => {
+  await withDraft(async (draft) => {
+    const before = Deno.env.get("OPENCODE_SESSION_ID");
+    try {
+      Deno.env.delete("OPENCODE_SESSION_ID");
+      const task = await startTask(PROJECT, draft, fakeRunner("feat/x"));
+      await transitionTask(task.id, { to: "checks" });
+      await Deno.writeTextFile(join(taskDir(task.id), "checks.log"), "ok\nexit: 0\n");
+
+      Deno.env.set("OPENCODE_SESSION_ID", "ses_lead_chat");
+      const moved = await startReview(task.id, PROJECT, fakeRunner("feat/x"));
+      assertEquals(moved.state, "review");
+      assertEquals((await readTask(task.id)).lead, { session_id: "ses_lead_chat" });
+    } finally {
+      if (before === undefined) Deno.env.delete("OPENCODE_SESSION_ID");
+      else Deno.env.set("OPENCODE_SESSION_ID", before);
+    }
   });
 });
 

@@ -3,7 +3,7 @@ import { join } from "@std/path";
 import type { Project } from "../project/config.ts";
 import type { Runner } from "../run.ts";
 import type { Task, Worker } from "../task/task.ts";
-import { createTask, listTasks, taskDir, transitionTask } from "../task/task.ts";
+import { callerLead, createTask, listTasks, taskDir, transitionTask } from "../task/task.ts";
 import { protectedBranchReason } from "./branch.ts";
 import { createSession, findWorkspace, herdr } from "./open.ts";
 
@@ -84,7 +84,11 @@ export async function findStart(project: Project, run: Runner): Promise<Start> {
 async function startCoder(coder: Start & { task: Task }): Promise<Task> {
   const { task, run } = coder;
   const worker = await startWorker(coder, "Coder", CODER_AGENT);
-  const moved = await transitionTask(task.id, { to: "coding", worker: worker.assign });
+  const moved = await transitionTask(task.id, {
+    to: "coding",
+    worker: worker.assign,
+    lead: callerLead(Deno.env),
+  });
   if (!moved.ok) throw new Error(moved.reason);
   const dir = taskDir(task.id);
   await promptWorker(

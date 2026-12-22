@@ -4,7 +4,7 @@ import { join } from "@std/path";
 import type { Runner } from "../run.ts";
 import type { Task, Worker } from "./task.ts";
 import { projectById } from "../project/config.ts";
-import { readTask, taskDir, transitionTask } from "./task.ts";
+import { callerLead, readTask, taskDir, transitionTask } from "./task.ts";
 import { promptWorker, workerName } from "../herdr/start.ts";
 import { findWorkspace, herdr } from "../herdr/open.ts";
 
@@ -22,7 +22,12 @@ export async function fixTask(taskId: string, brief: string, run: Runner): Promi
   const next = task.round + 1;
   await renameImpl(dir, task.round);
   await Deno.writeTextFile(join(dir, `fix-${next}.md`), brief);
-  const moved = await transitionTask(task.id, { to: "coding", worker, round: next });
+  const moved = await transitionTask(task.id, {
+    to: "coding",
+    worker,
+    round: next,
+    lead: callerLead(Deno.env),
+  });
   if (!moved.ok) throw new Error(moved.reason);
   await promptWorker(
     run,

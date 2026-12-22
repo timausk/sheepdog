@@ -1,6 +1,7 @@
 import { assertEquals, assertMatch } from "@std/assert";
+import { join } from "@std/path";
 import type { TaskState } from "./task.ts";
-import { createTask, readTask, TRANSITIONS, transitionTask } from "./task.ts";
+import { callerLead, createTask, readTask, taskDir, TRANSITIONS, transitionTask } from "./task.ts";
 
 const NOW = new Date(2026, 11, 19, 14, 55);
 const WORKER = { socket_path: "/s1", pane_id: "w1:p2" };
@@ -66,6 +67,41 @@ async function reach(id: string, state: TaskState): Promise<void> {
   };
   for (const to of route[state]) await transitionTask(id, { to });
 }
+
+Deno.test("callerLead() reads the OpenCode session that ran the command and is null outside OpenCode", () => {
+  const env = (values: Record<string, string>) => ({ get: (name: string) => values[name] });
+  assertEquals(callerLead(env({ OPENCODE_SESSION_ID: "ses_chat" })), { session_id: "ses_chat" });
+  assertEquals(callerLead(env({})), null);
+  assertEquals(callerLead(env({ OPENCODE_SESSION_ID: "" })), null);
+});
+
+Deno.test("transitionTask() saves the caller's chat and keeps it when a later call has none", async () => {
+  await withState(async () => {
+    const { id } = await createTask({ name: "lead", project_id: "a", now: NOW });
+    await transitionTask(id, { to: "coding", lead: { session_id: "ses_one" } });
+    assertEquals((await readTask(id)).lead, { session_id: "ses_one" });
+
+    await transitionTask(id, { to: "checks", lead: null });
+    assertEquals((await readTask(id)).lead, { session_id: "ses_one" });
+
+    await transitionTask(id, { to: "coding", lead: { session_id: "ses_two" } });
+    assertEquals((await readTask(id)).lead, { session_id: "ses_two" });
+  });
+});
+
+Deno.test("readTask() loads a status file without a lead", async () => {
+  await withState(async () => {
+    const { id } = await createTask({ name: "old", project_id: "a", now: NOW });
+    const path = join(taskDir(id), "status.json");
+    const stored = JSON.parse(await Deno.readTextFile(path));
+    delete stored.lead;
+    await Deno.writeTextFile(path, JSON.stringify(stored));
+
+    assertEquals((await readTask(id)).lead, undefined);
+    await transitionTask(id, { to: "coding", lead: { session_id: "ses_new" } });
+    assertEquals((await readTask(id)).lead, { session_id: "ses_new" });
+  });
+});
 
 Deno.test("transitionTask() rejects a second open task on the same socket and pane", async () => {
   await withState(async () => {

@@ -4,7 +4,7 @@ import { join } from "@std/path";
 import type { Project } from "../project/config.ts";
 import type { Runner } from "../run.ts";
 import type { Task } from "./task.ts";
-import { readTask, taskDir, transitionTask } from "./task.ts";
+import { callerLead, readTask, taskDir, transitionTask } from "./task.ts";
 
 /** What the checks wrote: the log path and whether the command exited 0. */
 export type ChecksResult = { passed: boolean; code: number; log: string };
@@ -19,7 +19,7 @@ export async function checksTask(
   if (task.state !== "coding") {
     throw new Error(`Cannot run checks for "${taskId}": it is ${task.state}, not coding`);
   }
-  const moved = await transitionTask(task.id, { to: "checks" });
+  const moved = await transitionTask(task.id, { to: "checks", lead: callerLead(Deno.env) });
   if (!moved.ok) throw new Error(moved.reason);
   return await runChecks(moved.task, project, run);
 }

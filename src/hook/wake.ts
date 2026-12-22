@@ -1,55 +1,23 @@
-// Queues synthetic OpenCode wakes for a project's Lead.
+// Queues synthetic OpenCode wakes for a task's Lead chat.
 import type { Runner } from "../run.ts";
 import type { Task } from "../task/task.ts";
 import type { Outcome } from "../task/verify.ts";
-import { herdr, LEAD_AGENT } from "../herdr/open.ts";
 import { verdictFile } from "../task/verify.ts";
 
 export type WakeResult =
   | { ok: true; session_id: string }
   | { ok: false; reason: string };
 
-/** Wakes the task's Lead, resolved from the live pane and else from its newest session. */
+/** Wakes the Lead by the chat saved on the task; the session outlives OpenCode restarts, a pane does not. */
 export async function wakeTask(
   task: Task,
-  { pane, outcome, run }: {
-    pane: string;
+  { session, outcome, run }: {
+    session: string;
     outcome: Exclude<Outcome, null>;
     run: Runner;
   },
 ): Promise<WakeResult> {
-  const sessionId = await leadSessionId(task.project_id, { pane, run });
-  if (!sessionId) return { ok: false, reason: "no Lead session" };
-  return await postWake({ task, outcome, sessionId, run });
-}
-
-async function leadSessionId(
-  projectId: string,
-  { pane, run }: { pane: string; run: Runner },
-): Promise<string | null> {
-  try {
-    const agent = await herdr(run, ["agent", "get", pane]);
-    const live = agent?.agent?.agent_session?.value;
-    if (typeof live === "string" && live) return live;
-  } catch { /* Fall back to the project's newest lead session. */ }
-  const path = `/api/session?directory=${encodeURIComponent(projectId)}`;
-  const listed = await run("opencode", ["api", "get", path]);
-  if (listed.code !== 0) return null;
-  const sessions = parseSessions(listed.stdout);
-  const lead = sessions.find((s) => s.agent === LEAD_AGENT && !s.parentID);
-  return lead?.id ?? null;
-}
-
-function parseSessions(
-  stdout: string,
-): Array<{ id: string; agent?: unknown; parentID?: unknown }> {
-  try {
-    const data = JSON.parse(stdout)?.data;
-    if (Array.isArray(data)) {
-      return data.filter((s) => typeof s?.id === "string");
-    }
-  } catch { /* Report the absence below. */ }
-  return [];
+  return await postWake({ task, outcome, sessionId: session, run });
 }
 
 async function postWake(

@@ -342,7 +342,8 @@ async function open(query: string | undefined): Promise<void> {
   console.log(
     `${project.name}: workspace ${m.workspace_id}, Lead pane ${m.lead_pane_id} (${lead})`,
   );
-  printResume(await resumeProject(project, { pane: m.lead_pane_id, run }));
+  const resume = await resumeProject(project, { session: m.lead_session_id, run });
+  printResume(resume);
 }
 
 function printResume({ tasks, wakes }: Resume): void {

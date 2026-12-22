@@ -26,6 +26,9 @@ export const TRANSITIONS: Record<TaskState, TaskState[]> = {
 /** Herdr pane a worker runs in; pane ids repeat across Herdr sessions, so the socket is part of it. */
 export type Worker = { socket_path: string; pane_id: string };
 
+/** The chat the Lead ran the command from; it outlives OpenCode restarts and pane moves, unlike a pane. */
+export type Lead = { session_id: string };
+
 /** Current task state, stored in `tasks/<id>/status.json`. */
 export type Task = {
   id: string;
@@ -34,9 +37,17 @@ export type Task = {
   /** Review round, starting at 1; the Lead bumps it for each fix round. */
   round: number;
   worker: Worker | null;
+  /** The Lead's chat; absent in tasks written before wakes went by session. */
+  lead?: Lead;
   created_at: string;
   updated_at: string;
 };
+
+/** The chat that ran this command, from OpenCode's `OPENCODE_SESSION_ID`; null outside OpenCode. */
+export function callerLead(env: { get(name: string): string | undefined }): Lead | null {
+  const session_id = env.get("OPENCODE_SESSION_ID");
+  return session_id ? { session_id } : null;
+}
 
 /** Result of `transitionTask()`: the updated task, or why the change was refused. */
 export type TransitionResult =
@@ -139,10 +150,12 @@ function notFoundAsNull(e: unknown): null {
 /** Applies a legal transition, refusing worker panes already assigned to another open task. */
 export async function transitionTask(
   id: string,
-  { to, worker, round, now = new Date() }: {
+  { to, worker, round, lead, now = new Date() }: {
     to: TaskState;
     worker?: Worker;
     round?: number;
+    /** Omitted or null keeps the saved chat, so a command run outside OpenCode never erases it. */
+    lead?: Lead | null;
     now?: Date;
   },
 ): Promise<TransitionResult> {
@@ -171,6 +184,7 @@ export async function transitionTask(
     round: round ?? task.round,
     updated_at: now.toISOString(),
     worker: worker ?? task.worker,
+    lead: lead ?? task.lead,
   };
   await writeJson(statusPath(task.id), next);
   return { ok: true, task: next };

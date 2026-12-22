@@ -12,6 +12,31 @@ const PROJECT: Project = {
   tracker: null,
 };
 
+Deno.test("checksTask() saves the chat that ran it and keeps the saved one outside OpenCode", async () => {
+  const home = Deno.env.get("HOME")!;
+  const chat = Deno.env.get("OPENCODE_SESSION_ID");
+  Deno.env.set("HOME", await Deno.makeTempDir());
+  try {
+    const { id } = await createTask({ name: "lead", project_id: PROJECT.id });
+    await transitionTask(id, { to: "coding" });
+    const fake = () => Promise.resolve({ code: 0, stdout: "", stderr: "" });
+
+    Deno.env.set("OPENCODE_SESSION_ID", "ses_now");
+    await checksTask(id, PROJECT, fake);
+    assertEquals((await readTask(id)).lead, { session_id: "ses_now" });
+
+    Deno.env.delete("OPENCODE_SESSION_ID");
+    await transitionTask(id, { to: "review" });
+    await transitionTask(id, { to: "coding" });
+    await checksTask(id, PROJECT, fake);
+    assertEquals((await readTask(id)).lead, { session_id: "ses_now" });
+  } finally {
+    Deno.env.set("HOME", home);
+    if (chat === undefined) Deno.env.delete("OPENCODE_SESSION_ID");
+    else Deno.env.set("OPENCODE_SESSION_ID", chat);
+  }
+});
+
 Deno.test("checksTask() logs both streams and the exit code, and the task stays in checks", async () => {
   const home = Deno.env.get("HOME")!;
   Deno.env.set("HOME", await Deno.makeTempDir());

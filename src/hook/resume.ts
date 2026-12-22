@@ -16,10 +16,10 @@ export type ResumedTask = {
 
 export type Resume = { tasks: Task[]; wakes: ResumedTask[] };
 
-/** Lists a project's open tasks and re-posts the wake of each one that already has a verdict. */
+/** Lists a project's open tasks and re-posts the wake of each one that already has a verdict; with no session, every pending wake is reported as failed. */
 export async function resumeProject(
   project: Project,
-  { pane, run }: { pane: string; run: Runner },
+  { session, run }: { session: string | null; run: Runner },
 ): Promise<Resume> {
   const tasks = (await listTasks()).filter((t) =>
     t.project_id === project.id && t.state !== "done"
@@ -28,7 +28,9 @@ export async function resumeProject(
   for (const task of tasks) {
     const outcome = await outcomeForWorkerSignal(task, "settled");
     if (!outcome) continue;
-    const wake = await wakeTask(task, { pane, outcome, run });
+    const wake = session
+      ? await wakeTask(task, { session, outcome, run })
+      : { ok: false as const, reason: "no Lead session id for the running Lead" };
     wakes.push({ task, outcome, wake });
   }
   return { tasks, wakes };

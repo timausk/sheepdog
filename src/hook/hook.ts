@@ -7,7 +7,7 @@ import type { Outcome } from "../task/verify.ts";
 import type { Route, StatusEvent } from "./worker.ts";
 import type { WakeResult } from "./wake.ts";
 import { herdr } from "../herdr/open.ts";
-import { readProjects, stateDir } from "../project/config.ts";
+import { stateDir } from "../project/config.ts";
 import { listTasks } from "../task/task.ts";
 import { outcomeForWorkerSignal } from "../task/verify.ts";
 import { logHookEvent } from "./log.ts";
@@ -127,32 +127,24 @@ async function livePanes(run: Runner): Promise<string[]> {
   return agents.map((a) => a.pane_id).filter((p) => typeof p === "string");
 }
 
-/** A missing Lead is a failed wake, never an error. */
+/** A task with no saved Lead session is a failed wake, never an error. */
 async function wakeProjectLead(
   task: Task,
   outcome: Exclude<Outcome, null>,
   run: Runner,
 ): Promise<WakeResult> {
-  const pane = await leadPane(task.project_id, run);
-  if (!pane) return { ok: false, reason: "no Lead for the task's project" };
-  return await wakeTask(task, { pane, outcome, run });
+  const session = task.lead?.session_id;
+  if (!session) {
+    return {
+      ok: false,
+      reason: "no Lead session saved for the task: run a sheepdog command from the Lead's chat",
+    };
+  }
+  return await wakeTask(task, { session, outcome, run });
 }
 
 /** The failure reasons of the tasks whose wake did not go out, joined for one log line. */
 function wakeReasons(entries: Array<{ wake: WakeResult }>): string {
   return entries.flatMap(({ wake }) => wake.ok ? [] : [wake.reason])
     .join("; ");
-}
-
-async function leadPane(projectId: string, run: Runner): Promise<string | null> {
-  const listed = await herdr(run, ["workspace", "list"]);
-  const workspaces: Array<{ workspace_id?: unknown; label?: unknown }> = listed?.workspaces ?? [];
-  const project = (await readProjects()).find((p) => p.id === projectId);
-  const workspace = workspaces.find((w) => w.label === project?.name);
-  if (typeof workspace?.workspace_id !== "string") return null;
-  const name = `lead-${workspace.workspace_id}`
-    .toLowerCase().replace(/[^a-z0-9_-]/g, "-").slice(0, 32);
-  const agent = await herdr(run, ["agent", "get", name]);
-  const pane = agent?.agent?.pane_id;
-  return typeof pane === "string" ? pane : null;
 }

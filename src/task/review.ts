@@ -4,7 +4,7 @@ import { join } from "@std/path";
 import type { Project } from "../project/config.ts";
 import type { Runner } from "../run.ts";
 import type { Task } from "./task.ts";
-import { readTask, taskDir, transitionTask } from "./task.ts";
+import { callerLead, readTask, taskDir, transitionTask } from "./task.ts";
 import { findStart, promptWorker, REVIEWER_AGENT, startWorker } from "../herdr/start.ts";
 
 /** Starts a Reviewer on the task's diff and returns the task in `review`; refuses unless the checks passed or with no workspace. */
@@ -24,7 +24,11 @@ export async function startReview(taskId: string, project: Project, run: Runner)
   await Deno.writeTextFile(join(dir, "diff.patch"), diff.stdout);
 
   const worker = await startWorker({ ...start, task }, "Reviewer", REVIEWER_AGENT);
-  const moved = await transitionTask(task.id, { to: "review", worker: worker.assign });
+  const moved = await transitionTask(task.id, {
+    to: "review",
+    worker: worker.assign,
+    lead: callerLead(Deno.env),
+  });
   if (!moved.ok) throw new Error(moved.reason);
   await promptWorker(
     run,

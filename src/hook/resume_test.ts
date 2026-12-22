@@ -14,25 +14,39 @@ const PROJECT = {
   tracker: null,
 };
 
+Deno.test("resumeProject() lists the open tasks and reports every pending wake it cannot send without a session", async () => {
+  const dir = await Deno.makeTempDir();
+  const home = Deno.env.get("HOME")!;
+  Deno.env.set("HOME", dir);
+  const run: Runner = () => Promise.resolve({ code: 127, stdout: "", stderr: "unexpected" });
+  try {
+    const done = await createTask({ name: "done", project_id: PROJECT.id, now: NOW });
+    await transitionTask(done.id, {
+      to: "coding",
+      worker: { socket_path: "/s1", pane_id: "w1:p2" },
+    });
+    await Deno.writeTextFile(join(taskDir(done.id), "impl.md"), "verdict: done\n");
+    const pending = await createTask({ name: "pending", project_id: PROJECT.id, now: NOW });
+    await transitionTask(pending.id, { to: "coding" });
+
+    const resumed = await resumeProject(PROJECT, { session: null, run });
+    assertEquals(resumed.tasks.map((t) => t.id), [done.id, pending.id]);
+    assertEquals(resumed.wakes.map((w) => [w.task.id, w.wake.ok]), [[done.id, false]]);
+    const wake = resumed.wakes[0].wake;
+    assertEquals(wake.ok === false && wake.reason.includes("no Lead session id"), true);
+  } finally {
+    Deno.env.set("HOME", home);
+  }
+});
+
 Deno.test("resumeProject() lists a project's open tasks and wakes only those with a verdict", async () => {
   const dir = await Deno.makeTempDir();
   const home = Deno.env.get("HOME")!;
   Deno.env.set("HOME", dir);
-  const wakes: string[] = [];
+  const wakes: Array<{ id: string; path: string }> = [];
   const run: Runner = (cmd, args): Promise<Result> => {
-    if (cmd === "herdr") {
-      return Promise.resolve({
-        code: 0,
-        stdout: JSON.stringify({
-          result: {
-            agent: { pane_id: "w1:p1", agent_session: { value: "ses_live" } },
-          },
-        }),
-        stderr: "",
-      });
-    }
     if (cmd === "opencode" && args[1] === "post") {
-      wakes.push(JSON.parse(args[args.indexOf("--data") + 1]).id);
+      wakes.push({ id: JSON.parse(args[args.indexOf("--data") + 1]).id, path: args[2] });
       return Promise.resolve({ code: 0, stdout: "{}", stderr: "" });
     }
     return Promise.resolve({ code: 127, stdout: "", stderr: "unexpected" });
@@ -46,6 +60,7 @@ Deno.test("resumeProject() lists a project's open tasks and wakes only those wit
     await transitionTask(done.id, {
       to: "coding",
       worker: { socket_path: "/s1", pane_id: "w1:p2" },
+      lead: { session_id: "ses_chat" },
     });
     await Deno.writeTextFile(
       join(taskDir(done.id), "impl.md"),
@@ -67,10 +82,13 @@ Deno.test("resumeProject() lists a project's open tasks and wakes only those wit
       "verdict: done\n",
     );
 
-    const resumed = await resumeProject(PROJECT, { pane: "w1:p1", run });
+    const resumed = await resumeProject(PROJECT, { session: "ses_chat", run });
     assertEquals(resumed.tasks.map((t) => t.id), [done.id, pending.id]);
     assertEquals(resumed.wakes.map((w) => w.task.id), [done.id]);
-    assertEquals(wakes, [`msg_${done.id.replaceAll("-", "_")}_r1_coding_complete`]);
+    assertEquals(wakes, [{
+      id: `msg_${done.id.replaceAll("-", "_")}_r1_coding_complete`,
+      path: "/api/session/ses_chat/synthetic",
+    }]);
     assertEquals((await readTask(pending.id)).state, "coding");
   } finally {
     Deno.env.set("HOME", home);
