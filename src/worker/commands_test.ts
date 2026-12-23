@@ -48,6 +48,15 @@ Deno.test("startWorker() moves the brief, saves the Lead chat and tells the Code
     assertStringIncludes(prompt, `${workerDir(worker.id)}/report.md`);
   }));
 
+Deno.test("startWorker() tells the Coder when the project has no checks", () =>
+  withState(async () => {
+    const tools = new FakeTools();
+    const project = { ...PROJECT, checks: "" };
+    await startWorker({ project, role: "coder", briefFile: await draft() }, tools.run);
+    const prompt = tools.calls.find((c) => c.startsWith("herdr agent prompt"))!;
+    assertStringIncludes(prompt, "The project has no checks.");
+  }));
+
 Deno.test("startWorker() refuses a Coder before creating anything and leaves the draft", async () => {
   const cases: Array<[string, (tools: FakeTools) => void]> = [
     ["protected branch", (t) => t.branch = "trunk"],

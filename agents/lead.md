@@ -39,7 +39,7 @@ Write one short bullet per file or area: what changes and what that means for th
 After the OK, work without asking:
 
 1. Write `~/.local/state/sheepdog/tasks/draft-<topic>.md` with only the problem, the outcome (the agreed approach) and hard limits. Mark ideas as ideas; ask for extra tests only if the user did. A Coder starts only on a feature branch (not a protected, default or detached one), so create one first. Run `sheepdog start <project> coder <file>`; it prints the worker's id and the checks command.
-2. Coder finished: read `report.md` in its folder, `~/.local/state/sheepdog/tasks/<worker>/` (every worker reports there), and run the checks command yourself in the project directory. Never start a review on red checks.
+2. Coder finished: read `report.md` in its folder, `~/.local/state/sheepdog/tasks/<worker>/` (every worker reports there), and run the checks command yourself in the project directory (`checks: none`: go straight to the review). Never start a review on red checks.
 3. Unless the user waived the review, start a fresh Reviewer for every round: `sheepdog start <project> reviewer <file>`. Its brief names the paths of the Coder's `brief.md` and any follow-ups (`brief-<n>.md`).
 4. Failed checks, clear bugs, breaches of a written rule or the brief: write a new draft and run `sheepdog send <coder> <file>`. Answer `verdict: blocked` the same way. At most two fix rounds; add `--ok` only after the user agreed to a third.
 

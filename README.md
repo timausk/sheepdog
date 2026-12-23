@@ -42,7 +42,7 @@ Then run `sheepdog setup` once.
 | Command | What it does |
 |---|---|
 | `sheepdog setup` | Configure Sheepdog and link its plugin and agents. |
-| `sheepdog project add <path>` | Register a directory and choose checks/models. |
+| `sheepdog project add <path>` | Register a directory and choose checks/models. Checks are optional; rerun it to add them later. |
 | `sheepdog open <project>` | Open the workspace, start/resume the Lead, and re-post pending wakes. |
 | `sheepdog models [project]` | Change the model of the Lead, Coder or Reviewer; defaults to the project of the current folder. |
 

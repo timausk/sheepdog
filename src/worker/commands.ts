@@ -43,10 +43,11 @@ export async function startWorker(
     await Deno.writeTextFile(join(dir, "brief.md"), brief);
     if (diff !== null) await Deno.writeTextFile(join(dir, "diff.patch"), diff);
     worker = await createWorker({ id, project, role, ...herdrPlace }, created, run);
-    const extra = role === "coder"
+    const checks = project.checks
       ? `The project's checks command is \`${project.checks}\`.`
-      : `The uncommitted diff is ${dir}/diff.patch.`;
-    worker = await prompt(worker, `Read and execute ${dir}/brief.md. ${extra}`, run);
+      : "The project has no checks.";
+    const context = role === "coder" ? checks : `The uncommitted diff is ${dir}/diff.patch.`;
+    worker = await prompt(worker, `Read and execute ${dir}/brief.md. ${context}`, run);
   } catch (e) {
     const left = await undoStart(id, created, run);
     throw new Error([`Cannot start a worker: ${message(e)}`, ...left].join("; "));

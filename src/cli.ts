@@ -315,10 +315,8 @@ async function projectAdd(dir: string | undefined): Promise<Project> {
 }
 
 async function askForChecksCommand(fallback?: string): Promise<string> {
-  let checks = "";
-  while (!checks) {
-    checks = await ask("Checks command (e.g. `just check`)", fallback);
-  }
+  const checks = await ask("Checks command (e.g. `just check`)", fallback);
+  if (!checks) console.log("this project has no checks");
   return checks;
 }
 
@@ -427,7 +425,7 @@ async function start(query?: string, role?: string, briefFile?: string): Promise
   const project = await pickProject(query, { projects, ask, add: projectAdd });
   if (!project) return 1;
   const worker = await startWorker({ project, role, briefFile }, run);
-  console.log(`worker: ${worker.id}\nchecks: ${project.checks}`);
+  console.log(`worker: ${worker.id}\nchecks: ${project.checks || "none"}`);
   return 0;
 }
 
