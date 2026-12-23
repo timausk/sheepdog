@@ -15,4 +15,4 @@ When a change affects `knowledge/`, `README.md` or this file, update them in the
 ## Git
 
 - Work on a feature branch off `trunk`; merge it by fast-forward.
-- Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`).
+- Conventional Commits with any standard type from `@commitlint/config-conventional`.
