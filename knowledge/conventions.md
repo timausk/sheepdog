@@ -27,9 +27,9 @@ Copyright headers and the `std`-only rules (browser compatibility, no external d
 
 - Code is grouped by feature in `src/<feature>/` (e.g. `src/project/`, `src/herdr/`); only the entry point `src/cli.ts` and helpers shared by several features sit directly in `src/`. Tests stay next to their module.
 - Types and constants live in the module that owns them; no `types.ts`/`constants.ts` collections.
-- Business logic reads as a list of named steps: the top-level function (e.g. a command) calls one well-named helper per step, so the flow is clear without reading the details. Helpers do one thing each; they need not be tiny, but no long tangled branches. A helper sits directly below the function that calls it (top-down reading order).
+- Business logic reads as a list of named steps: the top-level function (e.g. a command) calls one well-named helper per step, so the flow is clear without reading the details. Helpers do one thing each; they need not be tiny, but no long tangled branches. Exported functions come first, private ones below.
 - Use the standard library before writing a helper, but only where it behaves exactly the same (e.g. `exists()` from `@std/fs` returns `true` on a permission error, so it does not replace an "is a directory" check).
-- A helper used in one file stays private, directly below its caller. A helper used in more than one file moves to a shared util file in `src/`, named by topic (`src/json.ts`, `src/fs.ts`), not one `utils.ts` grab-bag.
+- A helper used in one file stays private, below the exported functions. A helper used in more than one file moves to a shared util file in `src/`, named by topic (`src/json.ts`, `src/fs.ts`), not one `utils.ts` grab-bag.
 - Only `src/cli.ts` prints: results to stdout (`console.log`), problems to stderr (`console.error`). All other modules return values or throw.
 - Formatting follows `deno fmt` with the overrides in `deno.json`.
 - Types are imported in their own statement, never inline: `import type { Config } from "./config.ts";` next to `import { loadConfig } from "./config.ts";`, not `import { type Config, loadConfig }`. The `verbatim-module-syntax` lint rule enforces `import type` for type-only imports; the no-inline rule is checked in review.
