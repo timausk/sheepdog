@@ -27,3 +27,9 @@ export function resolveProject(
   if (bySegment.length === 1) return { project: bySegment[0] };
   return { candidates: bySegment };
 }
+
+/** The project whose directory is or contains `path` (a real path); the innermost one when nested. */
+export function projectContaining(path: string, projects: Project[]): Project | undefined {
+  return projects.filter((p) => path === p.id || path.startsWith(`${p.id}/`))
+    .sort((a, b) => b.id.length - a.id.length)[0];
+}

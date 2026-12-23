@@ -7,6 +7,7 @@ Orchestration for AI coding agents on [Herdr](https://github.com/herdrdev/herdr)
 - [Deno](https://deno.com) 2
 - [Herdr](https://herdr.dev) 0.9.5 or newer, with the OpenCode integration installed (`herdr integration status` shows `opencode: current`)
 - [OpenCode](https://opencode.ai) 2
+- Optional: [fzf](https://github.com/junegunn/fzf) for a searchable model picker; without it you get a numbered list
 
 Recommended: these rules in the global OpenCode config (`~/.config/opencode/opencode.json`, V2 format), which apply to every agent. Without them, no popup appears before an agent discards work, and nothing blocks a push.
 
@@ -43,6 +44,7 @@ Then run `sheepdog setup` once.
 | `sheepdog setup` | Configure Sheepdog and link its plugin and agents. |
 | `sheepdog project add <path>` | Register a directory and choose checks/models. |
 | `sheepdog open <project>` | Open the workspace, start/resume the Lead, and re-post pending wakes. |
+| `sheepdog models [project]` | Change the model of the Lead, Coder or Reviewer; defaults to the project of the current folder. |
 
 Run `sheepdog open` inside Herdr (or with `HERDR_SESSION` set) so it targets the right Herdr server.
 

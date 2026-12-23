@@ -10,7 +10,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 
 | Module | Role |
 |---|---|
-| `src/cli.ts` | argument dispatch, prompts (`ask()` reads stdin lines, so answers can be piped), `setup`, `project add`, `open`, `hook` |
+| `src/cli.ts` | argument dispatch, prompts (`ask()` reads stdin lines, so answers can be piped), `setup`, `project add`, `open`, `models`, `hook` |
 | `plugin/` | Herdr plugin manifest (`sheepdog.hook`) and shim resolving the checkout's `bin/sheepdog hook` |
 | `src/project/config.ts` | config pointer, projects directory, state directory, project entries |
 | `src/project/identity.ts` | project name rule and name resolution |
@@ -23,6 +23,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 | `src/worker/wake.ts` | verdict line, which outcome is due, posting the wake, `open` redelivery |
 | `src/worker/hook.ts` | `hook` subcommand: status events and startup |
 | `src/worker/testing.ts` | fake Herdr/OpenCode/git and temp state for the worker tests |
+| `src/fzf.ts` | optional fzf picker; without a terminal or fzf, `pick()` in `cli.ts` shows a numbered list. `ask()` must not read ahead on stdin, or it swallows the first keys meant for fzf |
 | `src/run.ts` | `Runner`: every Herdr/OpenCode/git call goes through it; tests pass a fake |
 
 ## Event pipeline

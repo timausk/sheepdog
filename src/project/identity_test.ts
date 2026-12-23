@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import type { Project } from "./config.ts";
-import { projectName, resolveProject } from "./identity.ts";
+import { projectContaining, projectName, resolveProject } from "./identity.ts";
 
 function project(id: string, name: string): Project {
   return {
@@ -35,4 +35,14 @@ Deno.test("resolveProject() matches exact name or path, unique last segment, els
   const plain = project("/home/u/x", "/home/u/x");
   assertEquals(resolveProject("x", [plain]), { project: plain });
   assertEquals(resolveProject("/home/u/x", [plain]), { project: plain });
+});
+
+Deno.test("projectContaining() finds the innermost project around a folder, not a sibling prefix", () => {
+  const outer = project("/r/shop", "shop");
+  const inner = project("/r/shop/api", "shop/api");
+  const projects = [outer, inner];
+  assertEquals(projectContaining("/r/shop", projects), outer);
+  assertEquals(projectContaining("/r/shop/web/src", projects), outer);
+  assertEquals(projectContaining("/r/shop/api/src", projects), inner);
+  assertEquals(projectContaining("/r/shop2", projects), undefined);
 });

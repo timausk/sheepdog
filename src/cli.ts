@@ -1,5 +1,4 @@
 /** The `sheepdog` command line; only this module prints, results to stdout and problems to stderr. */
-import { TextLineStream } from "@std/streams";
 import { dirname, fromFileUrl, join, resolve } from "@std/path";
 import type { SemVer } from "@std/semver";
 import { format, lessThan, parse, tryParse } from "@std/semver";
@@ -15,7 +14,8 @@ import {
   saveProject,
   stateDir,
 } from "./project/config.ts";
-import { projectName, resolveProject } from "./project/identity.ts";
+import { projectContaining, projectName, resolveProject } from "./project/identity.ts";
+import { fzf } from "./fzf.ts";
 import { openLead } from "./herdr/open.ts";
 import { ensurePluginLinked, PLUGIN_ID } from "./herdr/plugin.ts";
 import { ensureAgentsLinked } from "./opencode/agents.ts";
@@ -34,6 +34,8 @@ const USAGE = `usage:
   sheepdog setup                 create config and verify Herdr/OpenCode (safe to re-run)
   sheepdog project add <path>    register an existing directory as a project
   sheepdog open <project>        open the project's Herdr workspace and start its Lead
+  sheepdog models [project]      change the model of the Lead, Coder or Reviewer
+                                 (default: the project of the current folder)
 
 lead and herdr:
   sheepdog start <project> coder|reviewer <brief-file>
@@ -54,6 +56,7 @@ export async function main(args: string[]): Promise<number> {
     return await projectAdd(arg).then(() => 0);
   }
   if (cmd === "open") return await open(sub).then(() => 0);
+  if (cmd === "models") return await changeModel(sub).then(() => 0);
   if (cmd === "start") return await start(sub, arg, args[3]);
   if (cmd === "send") {
     const [worker, file] = args.slice(1).filter((a) => a !== "--ok");
@@ -127,6 +130,24 @@ export async function pickProject(
   throw new Error(`Unknown project "${query}": known projects are ${known}`);
 }
 
+type Prompts = { ask: Ask; fzf: typeof fzf };
+
+/** Asks for a role's model, `current` listed first; null when the user picks nothing. */
+export async function pickModel(
+  role: Role,
+  models: string[],
+  { current, ...prompts }: Prompts & { current?: string },
+): Promise<string | null> {
+  if (!models.length) {
+    console.log("no models detected via `opencode models`; enter provider/model manually");
+  }
+  const options = models.length && current
+    ? [current, ...models.filter((m) => m !== current)]
+    : models;
+  const question = `Model for ${role}${current ? ` [${current}]` : ""}`;
+  return await pick(question, options, { ...prompts, typed: /^[^/\s]+\/\S+$/ });
+}
+
 async function setup(): Promise<number> {
   const old = await readConfigIfAny();
   const root = await askRoot(old);
@@ -177,19 +198,26 @@ function expand(p: string): string {
   );
 }
 
-let lines: AsyncIterator<string> | undefined;
-
 async function ask(question: string, fallback = ""): Promise<string> {
-  lines ??= Deno.stdin.readable.pipeThrough(new TextDecoderStream())
-    .pipeThrough(new TextLineStream())[Symbol.asyncIterator]();
   await Deno.stdout.write(
     new TextEncoder().encode(
       `${question}${fallback ? ` [${fallback}]` : ""}: `,
     ),
   );
-  const line = await lines.next();
-  if (line.done) throw new Error("Cannot read answer: stdin is closed");
-  return line.value.trim() || fallback;
+  const line = await readLine();
+  if (line === null) throw new Error("Cannot read answer: stdin is closed");
+  return line.trim() || fallback;
+}
+
+/** Reads one line byte by byte: a read-ahead would swallow the first keys meant for fzf. */
+async function readLine(): Promise<string | null> {
+  const bytes: number[] = [];
+  const byte = new Uint8Array(1);
+  while (await Deno.stdin.read(byte) !== null) {
+    if (byte[0] === 10) return new TextDecoder().decode(new Uint8Array(bytes));
+    bytes.push(byte[0]);
+  }
+  return bytes.length ? new TextDecoder().decode(new Uint8Array(bytes)) : null;
 }
 
 /** The entries of `home` under the first candidate name that has one, matched case-insensitively. */
@@ -296,10 +324,12 @@ async function askForChecksCommand(fallback?: string): Promise<string> {
 
 async function pickModels(old?: Project): Promise<Record<Role, string>> {
   const models = await listModels();
-  printModels(models);
   const picked = {} as Record<Role, string>;
   for (const role of ROLES) {
-    picked[role] = await askModel(role, models, old?.models[role]);
+    const current = old?.models[role];
+    const model = await pickModel(role, models, { current, ask, fzf }) ?? current;
+    if (!model) throw new Error(`Cannot register project: no model picked for ${role}`);
+    picked[role] = model;
   }
   return picked;
 }
@@ -309,26 +339,57 @@ async function listModels(): Promise<string[]> {
   return listed.code === 0 ? listed.stdout.split("\n").filter((l) => l.includes("/")) : [];
 }
 
-function printModels(models: string[]): void {
-  if (!models.length) {
-    console.log(
-      "no models detected via `opencode models`; enter provider/model manually",
-    );
-    return;
+/** Picks one option with fzf, else from a numbered list that also accepts an answer matching `typed`. */
+async function pick(
+  question: string,
+  options: string[],
+  { ask, fzf, typed }: Prompts & { typed?: RegExp },
+): Promise<string | null> {
+  const searched = options.length ? await fzf(question, options) : null;
+  if (searched) return searched.picked;
+  options.forEach((o, i) => console.log(`${String(i + 1).padStart(3)}  ${o}`));
+  const expected = typed ? "number or provider/model" : "number";
+  for (;;) {
+    const answer = await ask(`${question} (${expected})`);
+    if (!answer) return null;
+    const picked = /^\d+$/.test(answer) ? options[Number(answer) - 1] : answer;
+    if (picked && (options.includes(picked) || typed?.test(picked))) return picked;
+    console.log(`enter a listed ${expected}`);
   }
-  models.forEach((m, i) => console.log(`${String(i + 1).padStart(3)}  ${m}`));
 }
 
-async function askModel(role: Role, models: string[], fallback?: string): Promise<string> {
-  for (;;) {
-    const answer = await ask(
-      `Model for ${role} (number or provider/model)`,
-      fallback,
-    );
-    const model = /^\d+$/.test(answer) ? models[Number(answer) - 1] : answer;
-    if (model && /^[^/\s]+\/\S+$/.test(model)) return model;
-    console.log("enter a listed number or provider/model");
+async function changeModel(query: string | undefined): Promise<void> {
+  const project = await projectForModels(query);
+  if (!project) return;
+  const role = await pickRole(project);
+  const model = role &&
+    await pickModel(role, await listModels(), { current: project.models[role], ask, fzf });
+  if (!role || !model || model === project.models[role]) {
+    console.log(`${project.name}: nothing changed`);
+    return;
   }
+  await saveProject({ ...project, models: { ...project.models, [role]: model } });
+  const effect = role === "lead" ? "only in a new Lead chat" : `the next time a ${role} starts`;
+  console.log(`${project.name}: ${role} now uses ${model}; takes effect ${effect}`);
+}
+
+async function projectForModels(query: string | undefined): Promise<Project | null> {
+  const projects = await readProjects();
+  if (query) return await pickProject(query, { projects, ask, add: projectAdd });
+  const cwd = await Deno.realPath(Deno.cwd());
+  const project = projectContaining(cwd, projects);
+  if (!project) {
+    throw new Error(
+      `Cannot find a registered project for "${cwd}": usage is \`sheepdog models [project]\``,
+    );
+  }
+  return project;
+}
+
+async function pickRole(project: Project): Promise<Role | null> {
+  const rows = ROLES.map((role) => `${role.padEnd(8)}  ${project.models[role]}`);
+  const row = await pick(`Role to change in ${project.name}`, rows, { ask, fzf });
+  return row === null ? null : ROLES[rows.indexOf(row)];
 }
 
 async function open(query: string | undefined): Promise<void> {

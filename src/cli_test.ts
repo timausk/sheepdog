@@ -1,6 +1,6 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { join } from "@std/path";
-import { pickProject, setupPluginLink, suggestRoot, verifyHerdr } from "./cli.ts";
+import { pickModel, pickProject, setupPluginLink, suggestRoot, verifyHerdr } from "./cli.ts";
 import type { Project } from "./project/config.ts";
 import type { Result, Runner } from "./run.ts";
 
@@ -170,4 +170,30 @@ Deno.test("setupPluginLink() reports missing Herdr and skips plugin link", async
   // A skip is only the problems restated; the test above pins plugin link is not run.
   assertEquals(result.message.startsWith("skipped Herdr plugin link:"), true);
   assertEquals(calls.some((c) => c.includes("plugin link")), false);
+});
+
+Deno.test("pickModel() offers the current model first in fzf and returns null after Esc", async () => {
+  const offered: string[][] = [];
+  const fzf = (picked: string | null) => (_question: string, options: string[]) => {
+    offered.push(options);
+    return Promise.resolve({ picked });
+  };
+  const { ask, asked } = answers();
+  const models = ["p/a", "p/b", "p/c"];
+
+  assertEquals(await pickModel("coder", models, { current: "p/b", ask, fzf: fzf("p/c") }), "p/c");
+  assertEquals(offered, [["p/b", "p/a", "p/c"]]);
+  assertEquals(await pickModel("coder", models, { current: "p/b", ask, fzf: fzf(null) }), null);
+  assertEquals(asked, []);
+});
+
+Deno.test("pickModel() without fzf takes a listed number, a typed model or an empty answer", async () => {
+  const fzf = () => Promise.resolve(null);
+  const pick = (models: string[], ...replies: string[]) =>
+    pickModel("coder", models, { current: "p/b", ask: answers(...replies).ask, fzf });
+
+  assertEquals(await pick(["p/a", "p/b"], "9", "nonsense", "2"), "p/a"); // p/b is listed first
+  assertEquals(await pick(["p/a", "p/b"], "x/y"), "x/y");
+  assertEquals(await pick(["p/a", "p/b"], ""), null);
+  assertEquals(await pick([], "x/y"), "x/y");
 });

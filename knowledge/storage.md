@@ -34,7 +34,7 @@ The file name derives from the name: leading `/` stripped, every char outside `[
 }
 ```
 
-Re-running `project add` on a registered path keeps the id and name and offers the old values as defaults.
+Re-running `project add` on a registered path keeps the id and name and offers the old values as defaults. `models` rewrites the file with one model changed; comments in it are lost.
 
 ## Worker
 
