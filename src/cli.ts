@@ -31,6 +31,7 @@ import { startReview } from "./task/review.ts";
 import { readTask, taskDir, transitionTask } from "./task/task.ts";
 import { fixTask } from "./task/fix.ts";
 import { cleanTask } from "./task/clean.ts";
+import { closeWorkerTabs, deleteWorkerSessions } from "./task/worker_cleanup.ts";
 
 const HERDR_MIN_VERSION = "0.9.5"; // version the wake-up spike was verified on
 const REPO_DIR = resolve(dirname(fromFileUrl(import.meta.url)), "..");
@@ -421,6 +422,7 @@ async function taskDone(
   const moved = await transitionTask(taskId, { to: "done" });
   if (!moved.ok) throw new Error(moved.reason);
   console.log(`${moved.task.id} done`);
+  printWarnings(await closeWorkerTabs(moved.task, run));
   return 0;
 }
 
@@ -431,10 +433,16 @@ async function taskClean(
   if (!taskId) {
     throw new Error("Missing task: usage is `sheepdog task clean <task-id> [--closed]`");
   }
+  const task = await readTask(taskId); // read first: --closed removes the saved session ids
   const removed = await cleanTask(taskId, { closed });
   if (removed.length === 0) console.log(`${taskId}: nothing to clean`);
   for (const path of removed) console.log(`removed ${path}`);
+  printWarnings(await deleteWorkerSessions(task, run));
   return 0;
+}
+
+function printWarnings(warnings: string[]): void {
+  for (const warning of warnings) console.error(`sheepdog: ${warning}`);
 }
 
 async function checks(taskId: string | undefined): Promise<number> {

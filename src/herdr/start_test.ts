@@ -135,6 +135,7 @@ Deno.test("startReview() saves the chat that ran it, also after checks left none
       Deno.env.set("OPENCODE_SESSION_ID", "ses_lead_chat");
       const moved = await startReview(task.id, PROJECT, fakeRunner("feat/x"));
       assertEquals(moved.state, "review");
+      assertEquals(moved.worker_sessions, ["ses_test", "ses_test"]); // Coder and Reviewer
       assertEquals((await readTask(task.id)).lead, { session_id: "ses_lead_chat" });
     } finally {
       if (before === undefined) Deno.env.delete("OPENCODE_SESSION_ID");

@@ -47,6 +47,7 @@ Re-running `project add` on a registered path keeps the id and name and offers t
   "state": "coding",
   "round": 1,
   "worker": { "socket_path": "/…/herdr.sock", "pane_id": "w3:p2" },
+  "worker_sessions": ["ses_…"],
   "lead": { "session_id": "ses_…" },
   "created_at": "2026-12-19T13:55:00.000Z",
   "updated_at": "2026-12-19T14:10:00.000Z"
@@ -54,6 +55,7 @@ Re-running `project add` on a registered path keeps the id and name and offers t
 ```
 
 - `lead` is the chat that ran `task start`, `checks`, `review` or `task fix`, taken from `OPENCODE_SESSION_ID`; every one of them rewrites it, and a run outside OpenCode leaves it as it was. It is absent in tasks written before the hook woke by session, and the hook then logs a failed wake.
+- `worker_sessions` lists the OpenCode session of every Coder and Reviewer started for the task (`worker` is only the current one). `task done` closes the tabs running them, only in the Herdr session it is run from. Absent in older tasks, whose tabs and sessions are left alone.
 - States (`TRANSITIONS`): `queued → coding → checks → review → done`, `checks → done` with `task done --no-review` (green checks only), `checks`/`review → coding` for fix loops, any state but `done` → `blocked`, and `blocked` back to any working state.
 - Checks (`sheepdog checks <task-id>`): the task moves to `checks` before the command runs, so a failed run stays in `checks`; output goes to `checks.log`, which is emptied first, so an empty log means an unfinished or interrupted run and not green.
 - Review (`sheepdog review <task-id>`): the Reviewer gets the uncommitted `git diff HEAD` as `diff.patch`, plus the brief and the latest fix brief.
@@ -62,7 +64,7 @@ Re-running `project add` on a registered path keeps the id and name and offers t
 
 ## Task clean
 
-`task clean <id>` (done tasks only, needs `summary.md`) deletes `impl*.md`, `fix-<n>.md`, `checks.log` and `diff.patch`; it keeps `status.json`, `brief.md`, `summary.md` and `review-<n>.md`. `--closed` deletes the task dir. Safe to repeat.
+`task clean <id>` (done tasks only, needs `summary.md`) deletes `impl*.md`, `fix-<n>.md`, `checks.log` and `diff.patch`; it keeps `status.json`, `brief.md`, `summary.md` and `review-<n>.md`. `--closed` deletes the task dir. Both then permanently delete the saved `worker_sessions`. Safe to repeat.
 
 ## Wake ids
 

@@ -87,6 +87,7 @@ async function startCoder(coder: Start & { task: Task }): Promise<Task> {
   const moved = await transitionTask(task.id, {
     to: "coding",
     worker: worker.assign,
+    workerSession: worker.session,
     lead: callerLead(Deno.env),
   });
   if (!moved.ok) throw new Error(moved.reason);
@@ -104,7 +105,7 @@ export async function startWorker(
   { project, socket, workspace, task, run }: Start & { task: Task },
   label: string,
   agent: string,
-): Promise<{ name: string; assign: Worker }> {
+): Promise<{ name: string; assign: Worker; session: string }> {
   const name = workerName(label, workspace, task);
   const tab = await herdr(run, [
     "tab",
@@ -133,7 +134,7 @@ export async function startWorker(
     session,
     project.id,
   ]);
-  return { name, assign: { socket_path: socket, pane_id: pane } };
+  return { name, assign: { socket_path: socket, pane_id: pane }, session };
 }
 
 /** `<label>-<workspace>-<YYYYMMDD-HHMM>` (plus `-r<round>` for the Reviewer, who is fresh each round); the full timestamp keeps two tasks of the same hour apart. */

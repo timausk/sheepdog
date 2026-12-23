@@ -37,6 +37,7 @@ export type Task = {
   /** Review round, starting at 1; the Lead bumps it for each fix round. */
   round: number;
   worker: Worker | null;
+  worker_sessions?: string[];
   /** The Lead's chat; absent in tasks written before wakes went by session. */
   lead?: Lead;
   created_at: string;
@@ -150,9 +151,10 @@ function notFoundAsNull(e: unknown): null {
 /** Applies a legal transition, refusing worker panes already assigned to another open task. */
 export async function transitionTask(
   id: string,
-  { to, worker, round, lead, now = new Date() }: {
+  { to, worker, workerSession, round, lead, now = new Date() }: {
     to: TaskState;
     worker?: Worker;
+    workerSession?: string;
     round?: number;
     /** Omitted or null keeps the saved chat, so a command run outside OpenCode never erases it. */
     lead?: Lead | null;
@@ -184,6 +186,9 @@ export async function transitionTask(
     round: round ?? task.round,
     updated_at: now.toISOString(),
     worker: worker ?? task.worker,
+    worker_sessions: workerSession
+      ? [...(task.worker_sessions ?? []), workerSession]
+      : task.worker_sessions,
     lead: lead ?? task.lead,
   };
   await writeJson(statusPath(task.id), next);

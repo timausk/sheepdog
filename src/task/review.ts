@@ -28,6 +28,7 @@ export async function startReview(taskId: string, project: Project, run: Runner)
   const moved = await transitionTask(task.id, {
     to: "review",
     worker: worker.assign,
+    workerSession: worker.session,
     lead: callerLead(Deno.env),
   });
   if (!moved.ok) throw new Error(moved.reason);

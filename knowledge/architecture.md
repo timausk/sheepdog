@@ -19,6 +19,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 | `src/herdr/open.ts` | Herdr helpers (`herdr()`, `findWorkspace()`) and `openLead()` |
 | `src/herdr/start.ts` | `startTask()`: `task start` — Coder tab and session, prompt, task to `coding` |
 | `src/task/fix.ts` | `fixTask()`: `task fix` — re-engages the task's Coder, renames `impl.md`, next round, back to `coding` |
+| `src/task/worker_cleanup.ts` | `closeWorkerTabs()` (`task done`) and `deleteWorkerSessions()` (`task clean`) |
 | `src/herdr/branch.ts` | `protectedBranchReason()`: refuses a protected, default or detached branch |
 | `src/herdr/plugin.ts` | `ensurePluginLinked()`: the `setup` link |
 | `src/opencode/agents.ts` | `ensureAgentsLinked()`: the `setup` link of this checkout's `agents/` into `~/.config/opencode/agents/sheepdog` (or under `$XDG_CONFIG_HOME` if set); never overwrites |
