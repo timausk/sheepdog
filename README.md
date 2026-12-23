@@ -7,7 +7,8 @@ Orchestration for AI coding agents on [Herdr](https://github.com/herdrdev/herdr)
 - [Deno](https://deno.com) 2
 - [Herdr](https://herdr.dev) 0.9.5 or newer, with the OpenCode integration installed (`herdr integration status` shows `opencode: current`)
 - [OpenCode](https://opencode.ai) 2
-- These hard-deny policies in the global OpenCode config (`~/.config/opencode/opencode.json`); the agent files rely on them:
+
+Recommended: these rules in the global OpenCode config (`~/.config/opencode/opencode.json`, V2 format), which apply to every agent. Without them, no popup appears before an agent discards work, and nothing blocks a push.
 
 ```jsonc
 "policies": [
@@ -15,6 +16,13 @@ Orchestration for AI coding agents on [Herdr](https://github.com/herdrdev/herdr)
   { "action": "tool.use", "resource": "shell:git reset --hard *", "effect": "deny" },
   { "action": "tool.use", "resource": "shell:git clean *", "effect": "deny" },
   { "action": "tool.use", "resource": "shell:sudo *", "effect": "deny" }
+],
+"permissions": [
+  { "action": "shell", "resource": "git checkout -- *", "effect": "ask" },
+  { "action": "shell", "resource": "git restore *", "effect": "ask" },
+  { "action": "shell", "resource": "git stash drop *", "effect": "ask" },
+  { "action": "shell", "resource": "git stash clear *", "effect": "ask" },
+  { "action": "shell", "resource": "git branch -D *", "effect": "ask" }
 ]
 ```
 

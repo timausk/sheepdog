@@ -9,21 +9,6 @@ permissions:
     resource: explore
     effect: allow
   - action: shell
-    resource: git checkout -- *
-    effect: ask
-  - action: shell
-    resource: git restore *
-    effect: ask
-  - action: shell
-    resource: git stash drop *
-    effect: ask
-  - action: shell
-    resource: git stash clear *
-    effect: ask
-  - action: shell
-    resource: git branch -D *
-    effect: ask
-  - action: shell
     resource: git commit *
     effect: deny
   - action: shell
