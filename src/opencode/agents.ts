@@ -1,3 +1,4 @@
+// Links Sheepdog's agent definitions into OpenCode's config, so that OpenCode finds them.
 import { dirname, join, resolve } from "@std/path";
 
 /** The agents link after `setup`: created there, already right, or left alone as a clash. */

@@ -1,3 +1,4 @@
+// Links Sheepdog's plugin into Herdr, so that Herdr runs `sheepdog hook` on its events.
 import type { Runner } from "../run.ts";
 import { herdr } from "./open.ts";
 

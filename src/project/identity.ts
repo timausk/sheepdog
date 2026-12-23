@@ -1,3 +1,4 @@
+// Names projects by their path and finds the project a user means by a name or path.
 import { isAbsolute, relative, resolve } from "@std/path";
 import type { Project } from "./config.ts";
 

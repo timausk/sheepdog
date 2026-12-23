@@ -1,3 +1,4 @@
+// Where Sheepdog keeps its files, and reading and writing the user config and project entries.
 import { dirname, join } from "@std/path";
 import { readJsonc, writeJson } from "../json.ts";
 
@@ -39,12 +40,6 @@ export function stateDir(): string {
   return join(home(), ".local", "state", "sheepdog");
 }
 
-function home(): string {
-  const h = Deno.env.get("HOME");
-  if (!h) throw new Error("Cannot find home directory: HOME is not set");
-  return h;
-}
-
 /** Loads the config file; throws when it is missing or malformed. */
 export async function loadConfig(): Promise<Config> {
   const path = configPath();
@@ -55,23 +50,6 @@ export async function loadConfig(): Promise<Config> {
     );
   }
   return c;
-}
-
-async function readConfigFile(path: string): Promise<Config> {
-  try {
-    return await readJsonc(path) as Config;
-  } catch (e) {
-    if (e instanceof Deno.errors.NotFound) {
-      throw new Error(
-        `Cannot read config "${path}": file not found, run \`sheepdog setup\` first`,
-      );
-    }
-    throw e;
-  }
-}
-
-function isStrings(v: unknown): boolean {
-  return Array.isArray(v) && v.every((s) => typeof s === "string");
 }
 
 /** Replaces the config file atomically, so a crash never leaves it half-written. */
@@ -103,6 +81,37 @@ export async function readProjects(): Promise<Project[]> {
   return projects.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Writes a project entry and returns its path; refuses to overwrite another project. */
+export async function saveProject(project: Project): Promise<string> {
+  const path = projectFile(project.name);
+  await refuseOtherProject(path, project.id);
+  await writeJson(path, project);
+  return path;
+}
+
+function home(): string {
+  const h = Deno.env.get("HOME");
+  if (!h) throw new Error("Cannot find home directory: HOME is not set");
+  return h;
+}
+
+async function readConfigFile(path: string): Promise<Config> {
+  try {
+    return await readJsonc(path) as Config;
+  } catch (e) {
+    if (e instanceof Deno.errors.NotFound) {
+      throw new Error(
+        `Cannot read config "${path}": file not found, run \`sheepdog setup\` first`,
+      );
+    }
+    throw e;
+  }
+}
+
+function isStrings(v: unknown): boolean {
+  return Array.isArray(v) && v.every((s) => typeof s === "string");
+}
+
 /** Reads one project entry; throws when `id` or `name` is missing. */
 async function readProject(path: string): Promise<Project> {
   const p = await readJsonc(path) as Project;
@@ -110,14 +119,6 @@ async function readProject(path: string): Promise<Project> {
     throw new Error(`Invalid project file "${path}": needs "id" and "name"`);
   }
   return p;
-}
-
-/** Writes a project entry and returns its path; refuses to overwrite another project. */
-export async function saveProject(project: Project): Promise<string> {
-  const path = projectFile(project.name);
-  await refuseOtherProject(path, project.id);
-  await writeJson(path, project);
-  return path;
 }
 
 /** Refuses a file-name clash with a different ID, so lookups by `id` stay correct. */

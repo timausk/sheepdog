@@ -65,6 +65,68 @@ export async function main(args: string[]): Promise<number> {
   return cmd && !["-h", "--help", "help"].includes(cmd) ? 2 : 0;
 }
 
+/** Proposes the project root: the first of the usual folder names present in `home`, as spelled on disk. */
+export async function suggestRoot(home = Deno.env.get("HOME") ?? "/"): Promise<string> {
+  const found = await findCandidate(home, ["development", "dev", "src", "code", "projects"]);
+  return found ? join(home, found) : home;
+}
+
+export async function setupPluginLink(
+  runner: Runner,
+  { pluginDir }: { pluginDir: string },
+): Promise<{ problems: string[]; message: string }> {
+  const integrations = await verifyIntegrations(runner);
+  const problems = [...integrations.herdr, ...integrations.opencode];
+  if (integrations.herdr.length > 0) {
+    return {
+      problems,
+      message: `skipped Herdr plugin link: ${integrations.herdr.join("; ")}`,
+    };
+  }
+  const plugin = await ensurePluginLinked(runner, { pluginDir });
+  const message = plugin.action === "linked"
+    ? `linked Herdr plugin ${PLUGIN_ID} at ${plugin.path}`
+    : `Herdr plugin ${PLUGIN_ID} already linked at ${plugin.path}`;
+  return { problems, message };
+}
+
+export async function verifyHerdr(run: Runner): Promise<string[]> {
+  const version = await run("herdr", ["--version"]);
+  const found = version.code === 0 ? findVersion(version.stdout) : undefined;
+  if (!found) {
+    return [
+      `Cannot read Herdr version: ${(version.stderr || version.stdout).trim() || "no output"}`,
+    ];
+  }
+  const problems = lessThan(found, parse(HERDR_MIN_VERSION))
+    ? [`Herdr is too old: found ${format(found)}, need ${HERDR_MIN_VERSION}`]
+    : [];
+  return [...problems, ...await checkHerdrIntegration(run)];
+}
+
+type Ask = (question: string, fallback?: string) => Promise<string>;
+
+/** Name → project for `open`; null when the user declines `project add`. */
+export async function pickProject(
+  query: string,
+  { projects, ask, add }: {
+    projects: Project[];
+    ask: Ask;
+    add: (path: string) => Promise<Project>;
+  },
+): Promise<Project | null> {
+  const found = resolveProject(query, projects);
+  if ("project" in found) return found.project;
+  if (found.candidates.length) {
+    return await askCandidate(query, found.candidates, ask);
+  }
+  if (await isDir(query)) {
+    return await projectAtPath(query, { projects, ask, add });
+  }
+  const known = projects.map((p) => `"${p.name}"`).join(", ") || "none";
+  throw new Error(`Unknown project "${query}": known projects are ${known}`);
+}
+
 async function setup(): Promise<number> {
   const old = await readConfigIfAny();
   const root = await askRoot(old);
@@ -130,12 +192,6 @@ async function ask(question: string, fallback = ""): Promise<string> {
   return line.value.trim() || fallback;
 }
 
-/** Proposes the project root: the first of the usual folder names present in `home`, as spelled on disk. */
-export async function suggestRoot(home = Deno.env.get("HOME") ?? "/"): Promise<string> {
-  const found = await findCandidate(home, ["development", "dev", "src", "code", "projects"]);
-  return found ? join(home, found) : home;
-}
-
 /** The entries of `home` under the first candidate name that has one, matched case-insensitively. */
 async function findCandidate(home: string, names: string[]): Promise<string | null> {
   const dirs = await readDirNames(home);
@@ -180,25 +236,6 @@ function reportProblems(problems: string[]): number {
   return problems.length ? 1 : 0;
 }
 
-export async function setupPluginLink(
-  runner: Runner,
-  { pluginDir }: { pluginDir: string },
-): Promise<{ problems: string[]; message: string }> {
-  const integrations = await verifyIntegrations(runner);
-  const problems = [...integrations.herdr, ...integrations.opencode];
-  if (integrations.herdr.length > 0) {
-    return {
-      problems,
-      message: `skipped Herdr plugin link: ${integrations.herdr.join("; ")}`,
-    };
-  }
-  const plugin = await ensurePluginLinked(runner, { pluginDir });
-  const message = plugin.action === "linked"
-    ? `linked Herdr plugin ${PLUGIN_ID} at ${plugin.path}`
-    : `Herdr plugin ${PLUGIN_ID} already linked at ${plugin.path}`;
-  return { problems, message };
-}
-
 async function verifyIntegrations(
   runner: Runner,
 ): Promise<{ herdr: string[]; opencode: string[] }> {
@@ -207,20 +244,6 @@ async function verifyIntegrations(
     ? ["Cannot find OpenCode: `opencode --version` failed"]
     : [];
   return { herdr, opencode };
-}
-
-export async function verifyHerdr(run: Runner): Promise<string[]> {
-  const version = await run("herdr", ["--version"]);
-  const found = version.code === 0 ? findVersion(version.stdout) : undefined;
-  if (!found) {
-    return [
-      `Cannot read Herdr version: ${(version.stderr || version.stdout).trim() || "no output"}`,
-    ];
-  }
-  const problems = lessThan(found, parse(HERDR_MIN_VERSION))
-    ? [`Herdr is too old: found ${format(found)}, need ${HERDR_MIN_VERSION}`]
-    : [];
-  return [...problems, ...await checkHerdrIntegration(run)];
 }
 
 function findVersion(text: string): SemVer | undefined {
@@ -369,29 +392,6 @@ async function close(id: string | undefined): Promise<number> {
   }
   console.log(`closed ${id}`);
   return 0;
-}
-
-type Ask = (question: string, fallback?: string) => Promise<string>;
-
-/** Name → project for `open`; null when the user declines `project add`. */
-export async function pickProject(
-  query: string,
-  { projects, ask, add }: {
-    projects: Project[];
-    ask: Ask;
-    add: (path: string) => Promise<Project>;
-  },
-): Promise<Project | null> {
-  const found = resolveProject(query, projects);
-  if ("project" in found) return found.project;
-  if (found.candidates.length) {
-    return await askCandidate(query, found.candidates, ask);
-  }
-  if (await isDir(query)) {
-    return await projectAtPath(query, { projects, ask, add });
-  }
-  const known = projects.map((p) => `"${p.name}"`).join(", ") || "none";
-  throw new Error(`Unknown project "${query}": known projects are ${known}`);
 }
 
 async function askCandidate(query: string, candidates: Project[], ask: Ask): Promise<Project> {

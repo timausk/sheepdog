@@ -26,6 +26,7 @@ Copyright headers and the `std`-only rules (browser compatibility, no external d
 ## Our choices
 
 - Code is grouped by feature in `src/<feature>/` (e.g. `src/project/`, `src/herdr/`); only the entry point `src/cli.ts` and helpers shared by several features sit directly in `src/`. Tests stay next to their module.
+- Every source file starts with a short comment saying what it is for; tests are excepted.
 - Types and constants live in the module that owns them; no `types.ts`/`constants.ts` collections.
 - Business logic reads as a list of named steps: the top-level function (e.g. a command) calls one well-named helper per step, so the flow is clear without reading the details. Helpers do one thing each; they need not be tiny, but no long tangled branches. Exported functions come first, private ones below.
 - Use the standard library before writing a helper, but only where it behaves exactly the same (e.g. `exists()` from `@std/fs` returns `true` on a permission error, so it does not replace an "is a directory" check).

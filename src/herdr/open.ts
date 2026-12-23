@@ -64,6 +64,41 @@ export async function findWorkspace(project: Project, run: Runner): Promise<stri
   return typeof match?.workspace_id === "string" ? match.workspace_id : null;
 }
 
+/** Creates an OpenCode session for `agent` with `provider/model` in the project directory. */
+export async function createSession(
+  project: Project,
+  agent: string,
+  model: string,
+  run: Runner,
+): Promise<string> {
+  const slash = model.indexOf("/");
+  const created = await run("opencode", [
+    "api",
+    "post",
+    "/api/session",
+    "--data",
+    JSON.stringify({
+      title: `sheepdog ${agent.split("/")[1]} ${project.name}`,
+      agent,
+      model: {
+        providerID: model.slice(0, slash),
+        id: model.slice(slash + 1),
+      },
+      location: { directory: project.id },
+    }),
+  ]);
+  let sid;
+  try {
+    sid = JSON.parse(created.stdout).data.id;
+  } catch { /* Parse failures share the command-error report below. */ }
+  if (created.code !== 0 || typeof sid !== "string") {
+    throw new Error(
+      `Cannot create OpenCode session: ${(created.stderr || created.stdout).trim()}`,
+    );
+  }
+  return sid;
+}
+
 function leadAgentName(workspace_id: string): string {
   return `lead-${workspace_id}`.toLowerCase().replace(/[^a-z0-9_-]/g, "-")
     .slice(0, 32);
@@ -172,41 +207,6 @@ function parseSessionList(
     }
   } catch { /* Report the parse failure below. */ }
   throw new Error(`Cannot parse OpenCode session list: ${stdout.trim()}`);
-}
-
-/** Creates an OpenCode session for `agent` with `provider/model` in the project directory. */
-export async function createSession(
-  project: Project,
-  agent: string,
-  model: string,
-  run: Runner,
-): Promise<string> {
-  const slash = model.indexOf("/");
-  const created = await run("opencode", [
-    "api",
-    "post",
-    "/api/session",
-    "--data",
-    JSON.stringify({
-      title: `sheepdog ${agent.split("/")[1]} ${project.name}`,
-      agent,
-      model: {
-        providerID: model.slice(0, slash),
-        id: model.slice(slash + 1),
-      },
-      location: { directory: project.id },
-    }),
-  ]);
-  let sid;
-  try {
-    sid = JSON.parse(created.stdout).data.id;
-  } catch { /* Parse failures share the command-error report below. */ }
-  if (created.code !== 0 || typeof sid !== "string") {
-    throw new Error(
-      `Cannot create OpenCode session: ${(created.stderr || created.stdout).trim()}`,
-    );
-  }
-  return sid;
 }
 
 async function createWorkspace(
