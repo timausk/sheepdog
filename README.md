@@ -48,23 +48,20 @@ Run `sheepdog open` inside Herdr (or with `HERDR_SESSION` set) so it targets the
 
 ### Used by the Lead and Herdr
 
-The Lead starts Coders and Herdr fires the hook; you rarely run these by hand.
+The Lead runs these; you rarely need them by hand.
 
 | Command | What it does |
 |---|---|
-| `sheepdog task start <project> <brief-file>` | Move the brief into a new task and start a Coder. |
-| `sheepdog checks <task-id>` | Run the project's checks. |
-| `sheepdog review <task-id>` | Start a fresh Reviewer on the diff. |
-| `sheepdog task fix <task-id> <fix-brief>` | Send the Coder a fix brief. |
-| `sheepdog task done <task-id> [--no-review]` | Close an approved task and its worker tabs; `--no-review` closes one with green checks. |
-| `sheepdog task clean <task-id> [--closed]` | Delete a done task's working files and, permanently, its workers' OpenCode sessions; `--closed` deletes the whole task. |
-| `sheepdog hook` | Herdr entry point; wakes the Lead, never changes task state. |
+| `sheepdog start <project> coder\|reviewer <brief-file>` | Start a worker on the brief in its own tab. |
+| `sheepdog send <worker> <file> [--ok]` | Send a follow-up to the same session; `--ok` allows a third fix round. |
+| `sheepdog close <worker>` | Close the tab and permanently delete the OpenCode session; the worker's folder stays. |
+| `sheepdog hook` | Herdr entry point; wakes the Lead when a worker needs attention. |
 
 ## Where things live
 
 - Config: `${XDG_CONFIG_HOME:-~/.config}/sheepdog/config.jsonc` (`project_roots`). `SHEEPDOG_CONFIG` overrides the path.
-- Project entries: `projects/` next to the config file (`<config dir>/projects/`, one `.jsonc` per project).
-- Machine state: `~/.local/state/sheepdog/` (`tasks/` for task status and artefacts, `hook.log` for hook history).
+- Project entries: `projects/` next to the config file, one `.jsonc` per project.
+- Machine state: `~/.local/state/sheepdog/`, with one folder per worker in `tasks/`.
 - Secrets never go into Sheepdog config; they stay in OpenCode auth, environment variables or the keychain.
 
 ## Development

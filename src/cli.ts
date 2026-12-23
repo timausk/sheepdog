@@ -8,7 +8,6 @@ import {
   configHome,
   configPath,
   loadConfig,
-  projectById,
   projectsDir,
   readProjects,
   ROLES,
@@ -20,18 +19,11 @@ import { projectName, resolveProject } from "./project/identity.ts";
 import { openLead } from "./herdr/open.ts";
 import { ensurePluginLinked, PLUGIN_ID } from "./herdr/plugin.ts";
 import { ensureAgentsLinked } from "./opencode/agents.ts";
-import { startTask } from "./herdr/start.ts";
-import { hook } from "./hook/hook.ts";
-import type { Resume } from "./hook/resume.ts";
-import { resumeProject } from "./hook/resume.ts";
 import type { Runner } from "./run.ts";
 import { run } from "./run.ts";
-import { checksPassed, checksTask } from "./task/checks.ts";
-import { startReview } from "./task/review.ts";
-import { readTask, taskDir, transitionTask } from "./task/task.ts";
-import { fixTask } from "./task/fix.ts";
-import { cleanTask } from "./task/clean.ts";
-import { closeWorkerTabs, deleteWorkerSessions } from "./task/worker_cleanup.ts";
+import { closeWorker, sendFollowUp, startWorker } from "./worker/commands.ts";
+import { hook } from "./worker/hook.ts";
+import { resumeWorkers } from "./worker/wake.ts";
 
 const HERDR_MIN_VERSION = "0.9.5"; // version the wake-up spike was verified on
 const REPO_DIR = resolve(dirname(fromFileUrl(import.meta.url)), "..");
@@ -44,16 +36,11 @@ const USAGE = `usage:
   sheepdog open <project>        open the project's Herdr workspace and start its Lead
 
 lead and herdr:
-  sheepdog task start <project> <brief-file>
-                                 start a Coder on the brief in the project workspace
-  sheepdog checks <task-id>      run the project's checks for a coding task, log to checks.log
-  sheepdog review <task-id>      start a fresh Reviewer on the task's diff, task: checks → review
-  sheepdog task fix <task-id> <fix-brief>
-                                 re-engage the task's Coder on a fix round, task back to coding
-  sheepdog task done <task-id> [--no-review]
-                                 close a reviewed task; --no-review: one with green checks
-  sheepdog task clean <task-id> [--closed]
-                                 remove a done task's working files, or its whole directory
+  sheepdog start <project> coder|reviewer <brief-file>
+                                 start a worker on the brief in its own tab
+  sheepdog send <worker> <file> [--ok]
+                                 send a follow-up; --ok allows a third fix round
+  sheepdog close <worker>        close the worker's tab and delete its session for good
   sheepdog hook                  run a Herdr plugin hook
 
 env: SHEEPDOG_CONFIG overrides the config file path (default ${configPath()})
@@ -67,29 +54,13 @@ export async function main(args: string[]): Promise<number> {
     return await projectAdd(arg).then(() => 0);
   }
   if (cmd === "open") return await open(sub).then(() => 0);
-  if (cmd === "task" && sub === "start") return await taskStart(arg, args[3]);
-  if (cmd === "task" && sub === "fix") return await taskFix(arg, args[3]);
-  if (cmd === "task" && sub === "done") {
-    const rest = args.slice(2);
-    return await taskDone(rest.find((a) => !a.startsWith("--")), {
-      noReview: rest.includes("--no-review"),
-    });
+  if (cmd === "start") return await start(sub, arg, args[3]);
+  if (cmd === "send") {
+    const [worker, file] = args.slice(1).filter((a) => a !== "--ok");
+    return await send(worker, file, args.includes("--ok"));
   }
-  if (cmd === "task" && sub === "clean") {
-    const rest = args.slice(2);
-    return await taskClean(rest.find((a) => !a.startsWith("--")), {
-      closed: rest.includes("--closed"),
-    });
-  }
-  if (cmd === "checks") return await checks(sub);
-  if (cmd === "review") return await review(sub);
+  if (cmd === "close") return await close(sub);
   if (cmd === "hook") return await hook();
-  if (cmd === "task") {
-    console.error(
-      `sheepdog: unknown task command "${sub ?? ""}": use \`sheepdog task start|fix|done|clean\``,
-    );
-    return 2;
-  }
   console.log(USAGE);
   return cmd && !["-h", "--help", "help"].includes(cmd) ? 2 : 0;
 }
@@ -350,124 +321,53 @@ async function open(query: string | undefined): Promise<void> {
   console.log(
     `${project.name}: workspace ${m.workspace_id}, Lead pane ${m.lead_pane_id} (${lead})`,
   );
-  const resume = await resumeProject(project, { session: m.lead_session_id, run });
-  printResume(resume);
-}
-
-function printResume({ tasks, wakes }: Resume): void {
-  console.log(
-    `open tasks: ${tasks.map((t) => `${t.id} (${t.state})`).join(", ") || "none"}`,
-  );
-  for (const { task, wake } of wakes) {
+  const { workers, wakes } = await resumeWorkers(project.id, run);
+  const listed = workers.map((w) => `${w.id} (round ${w.round})`).join(", ");
+  console.log(`open workers: ${listed || "none"}`);
+  for (const { worker, outcome, error } of wakes) {
     console.log(
-      wake.ok
-        ? `woke the Lead for ${task.id}`
-        : `could not wake the Lead for ${task.id}: ${wake.reason}`,
+      error
+        ? `could not wake the Lead for ${worker}: ${error}`
+        : `woke the Lead for ${worker}: ${outcome}`,
     );
   }
 }
 
-async function taskStart(
-  query: string | undefined,
-  briefFile: string | undefined,
-): Promise<number> {
-  if (!query || !briefFile) {
+async function start(query?: string, role?: string, briefFile?: string): Promise<number> {
+  if (!query || (role !== "coder" && role !== "reviewer") || !briefFile) {
     throw new Error(
-      "Missing arguments: usage is `sheepdog task start <project> <brief-file>`",
+      "Invalid arguments: usage is `sheepdog start <project> coder|reviewer <brief-file>`",
     );
-  }
-  const content = await Deno.readTextFile(briefFile).catch(() => null);
-  if (content === null) {
-    throw new Error(`Cannot read brief "${briefFile}"`);
   }
   const projects = await readProjects();
   const project = await pickProject(query, { projects, ask, add: projectAdd });
-  if (!project) return 0;
-  const task = await startTask(project, briefFile, run);
-  console.log(task.id);
+  if (!project) return 1;
+  const worker = await startWorker({ project, role, briefFile }, run);
+  console.log(`worker: ${worker.id}\nchecks: ${project.checks}`);
   return 0;
 }
 
-async function taskFix(
-  taskId: string | undefined,
-  briefFile: string | undefined,
+async function send(
+  id: string | undefined,
+  file: string | undefined,
+  ok: boolean,
 ): Promise<number> {
-  if (!taskId || !briefFile) {
-    throw new Error("Missing arguments: usage is `sheepdog task fix <task-id> <fix-brief>`");
+  if (!id || !file) {
+    throw new Error("Missing arguments: usage is `sheepdog send <worker> <file> [--ok]`");
   }
-  const brief = await Deno.readTextFile(briefFile).catch(() => null);
-  if (brief === null) {
-    throw new Error(`Cannot read fix brief "${briefFile}"`);
-  }
-  const moved = await fixTask(taskId, brief, run);
-  console.log(`fix round ${moved.round} started for ${moved.id}, see ${taskDir(moved.id)}`);
+  const worker = await sendFollowUp({ id, file, ok }, run);
+  console.log(`sent to ${id}: round ${worker.round}, fix rounds ${worker.fix_rounds}`);
   return 0;
 }
 
-async function taskDone(
-  taskId: string | undefined,
-  { noReview }: { noReview: boolean },
-): Promise<number> {
-  if (!taskId) {
-    throw new Error("Missing task: usage is `sheepdog task done <task-id> [--no-review]`");
+async function close(id: string | undefined): Promise<number> {
+  if (!id) throw new Error("Missing worker: usage is `sheepdog close <worker>`");
+  const warning = await closeWorker(id, run);
+  if (warning) {
+    console.error(`sheepdog: closed ${id} and deleted its session, but ${warning}`);
+    return 1;
   }
-  const task = await readTask(taskId);
-  const skip = noReview && task.state === "checks";
-  if (task.state !== "review" && !skip) {
-    throw new Error(`Cannot close "${taskId}": it is ${task.state}, not review`);
-  }
-  if (skip && !await checksPassed(task)) {
-    throw new Error(`Cannot close "${taskId}": its checks.log does not end with exit: 0`);
-  }
-  const moved = await transitionTask(taskId, { to: "done" });
-  if (!moved.ok) throw new Error(moved.reason);
-  console.log(`${moved.task.id} done`);
-  printWarnings(await closeWorkerTabs(moved.task, run));
-  return 0;
-}
-
-async function taskClean(
-  taskId: string | undefined,
-  { closed }: { closed: boolean },
-): Promise<number> {
-  if (!taskId) {
-    throw new Error("Missing task: usage is `sheepdog task clean <task-id> [--closed]`");
-  }
-  const task = await readTask(taskId); // read first: --closed removes the saved session ids
-  const removed = await cleanTask(taskId, { closed });
-  if (removed.length === 0) console.log(`${taskId}: nothing to clean`);
-  for (const path of removed) console.log(`removed ${path}`);
-  printWarnings(await deleteWorkerSessions(task, run));
-  return 0;
-}
-
-function printWarnings(warnings: string[]): void {
-  for (const warning of warnings) console.error(`sheepdog: ${warning}`);
-}
-
-async function checks(taskId: string | undefined): Promise<number> {
-  if (!taskId) {
-    throw new Error("Missing task: usage is `sheepdog checks <task-id>`");
-  }
-  const task = await readTask(taskId);
-  const project = await projectById(task.project_id);
-  const result = await checksTask(taskId, project, run);
-  if (result.passed) {
-    console.log("checks passed");
-    return 0;
-  }
-  console.log(`checks failed (exit ${result.code}), see ${result.log}`);
-  return 1;
-}
-
-async function review(taskId: string | undefined): Promise<number> {
-  if (!taskId) {
-    throw new Error("Missing task: usage is `sheepdog review <task-id>`");
-  }
-  const task = await readTask(taskId);
-  const project = await projectById(task.project_id);
-  const moved = await startReview(taskId, project, run);
-  console.log(`review started for ${moved.id} round ${moved.round}, see ${taskDir(moved.id)}`);
+  console.log(`closed ${id}`);
   return 0;
 }
 

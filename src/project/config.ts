@@ -103,13 +103,6 @@ export async function readProjects(): Promise<Project[]> {
   return projects.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** The project registered with this id; throws when none is. */
-export async function projectById(id: string): Promise<Project> {
-  const project = (await readProjects()).find((p) => p.id === id);
-  if (!project) throw new Error(`No registered project with id "${id}"`);
-  return project;
-}
-
 /** Reads one project entry; throws when `id` or `name` is missing. */
 async function readProject(path: string): Promise<Project> {
   const p = await readJsonc(path) as Project;

@@ -1,4 +1,4 @@
-// Refuses a task start when the project checkout sits on a protected branch. Fails closed on a
+// Refuses a Coder when the project checkout sits on a protected branch. Fails closed on a
 // detached HEAD, so a missing branch is never taken for a safe one.
 
 const PROTECTED = ["main", "master", "develop", "trunk"];
