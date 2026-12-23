@@ -5,6 +5,7 @@ import { closeWorker, startWorker } from "./commands.ts";
 import { hook } from "./hook.ts";
 import { draft, FakeTools, PROJECT, report, withState } from "./testing.ts";
 import { resumeWorkers } from "./wake.ts";
+import { readWorker } from "./worker.ts";
 import { stateDir } from "../project/config.ts";
 
 async function start(tools: FakeTools): Promise<Worker> {
@@ -145,3 +146,23 @@ Deno.test("resumeWorkers() lists open workers, re-posts pending wakes and leaves
     assertEquals(wakes(tools), ["r1 finished"]);
     assertEquals(await Deno.readTextFile(join(old, "status.json")), '{"state":"coding"}');
   }, HOOK_ENV));
+
+Deno.test("resumeWorkers() hands open workers to the given Lead chat before waking, else keeps the saved one", () =>
+  withState(async () => {
+    const tools = new FakeTools();
+    const worker = await start(tools);
+    await report(worker, "verdict: done\n");
+    tools.panes[0].agent_status = "done";
+
+    await resumeWorkers("/other", tools.run, { leadChat: "ses_new" });
+    await resumeWorkers(PROJECT.id, tools.run, { leadChat: null });
+    assertEquals(await readWorker(worker.id), worker);
+
+    await resumeWorkers(PROJECT.id, tools.run, { leadChat: "ses_new" });
+    assertEquals(await readWorker(worker.id), { ...worker, lead_session_id: "ses_new" });
+    assertEquals(tools.wakes.map((w) => w.path), [
+      "/api/session/ses_lead/synthetic",
+      "/api/session/ses_new/synthetic",
+    ]);
+    assertEquals(new Set(tools.wakes.map((w) => w.id)).size, 2); // OpenCode refuses a reused id
+  }));

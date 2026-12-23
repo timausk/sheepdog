@@ -126,7 +126,8 @@ Deno.test("startWorker() wakes only for what happens after the prompt", () =>
     const tools = new FakeTools();
     tools.afterPrompt = "blocked"; // a popup right after the prompt, before the record says so
     const { id } = await start(tools);
-    assertEquals(tools.wakes.map((w) => w.id), [`msg_${id.replaceAll("-", "_")}_r1_popup`]);
+    const wakeId = `msg_${id.replaceAll("-", "_")}_ses_lead_r1_popup`;
+    assertEquals(tools.wakes.map((w) => w.id), [wakeId]);
   }));
 
 Deno.test("sendFollowUp() keeps the old report and counts only follow-ups to a finished one", () =>

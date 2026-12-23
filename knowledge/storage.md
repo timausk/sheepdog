@@ -42,6 +42,6 @@ The id is `T-<YYYYMMDD-HHMMSS>-<role>`; the Reviewer's edit permission in `agent
 
 - `round` goes up with every `send`, even a failed one, because it is part of the wake id.
 - `fix_rounds` goes up only when `report.md` said finished (`verdict: done`, `approve` or `changes`) at the time of the `send`.
-- `lead_session_id` comes from `OPENCODE_SESSION_ID` at `start`; a `send` from another chat replaces it, one from outside OpenCode keeps it.
+- `lead_session_id` comes from `OPENCODE_SESSION_ID` at `start`; a `send` from another chat replaces it, one from outside OpenCode keeps it. `open` replaces it with the current Lead chat.
 - After a failed `send`, the new round stands with its `brief-<round>.md` and without a `report.md`, as the prompt may still arrive late. The draft stays for a retry.
 - `close` finds the tab only from the Herdr session the worker runs in; from another one it warns that the tab may still be open.

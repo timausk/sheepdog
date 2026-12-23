@@ -32,9 +32,9 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 
 - A status event is only a trigger: the hook looks up the pane's live status in `herdr agent list`, so a late event or a tab the user closed wakes nobody.
 - Outcomes (`wake.ts`): `finished`, `blocked`, `popup`, `stopped` (settled without a verdict) and, on startup, `gone`. Startup statuses are restored metadata and never count as completion.
-- The wake id is worker, round and outcome. OpenCode keeps the first message per id, so a repeated event is harmless, but a second popup in one round is not announced.
+- The wake id is worker, Lead chat, round and outcome. OpenCode keeps the first message per id, so a repeated event is harmless, and answers 409 to an id used in another session, hence the chat. A second popup in one round is not announced.
 - `prompted` in the record is false from before the agent starts (or a follow-up is sent) until Herdr has seen it act on the prompt; the hook skips such workers, as Herdr already reports a fresh agent as idle. The command then checks the live status once itself, to catch what the hook skipped.
-- Wakes go to the chat saved on the worker, also from `open`. Without one, the wake fails and is logged. The hook never changes a worker.
+- Wakes go to the chat saved on the worker. `open` first saves the Lead chat it started, resumed or found running on every open worker of the project; if Herdr reports no chat for a running Lead, the saved one stays. Without a saved chat, the wake fails and is logged. The hook never changes a worker.
 - A Coder starts only on an unprotected branch, without uncommitted changes and with no other open Coder in the project. A Reviewer needs none of this and gets the uncommitted diff (`git diff HEAD`). A refused `start` creates nothing.
 - `start` saves the record before the agent runs and undoes everything if a step fails; `close` marks the worker closed before it touches the tab.
 

@@ -403,7 +403,9 @@ async function open(query: string | undefined): Promise<void> {
   console.log(
     `${project.name}: workspace ${m.workspace_id}, Lead pane ${m.lead_pane_id} (${lead})`,
   );
-  const { workers, wakes } = await resumeWorkers(project.id, run);
+  const { workers, wakes } = await resumeWorkers(project.id, run, {
+    leadChat: m.lead_session_id,
+  });
   const listed = workers.map((w) => `${w.id} (round ${w.round})`).join(", ");
   console.log(`open workers: ${listed || "none"}`);
   for (const { worker, outcome, error } of wakes) {

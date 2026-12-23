@@ -4,7 +4,7 @@ import type { Runner } from "../run.ts";
 import type { Worker } from "./worker.ts";
 import { writeJsonLine } from "../json.ts";
 import { stateDir } from "../project/config.ts";
-import { isWorkerPane, listPanes, openWorkers, workerDir } from "./worker.ts";
+import { isWorkerPane, listPanes, openWorkers, saveWorker, workerDir } from "./worker.ts";
 
 const OUTCOMES = {
   finished: "finished, read its report",
@@ -50,13 +50,20 @@ export async function wakeIfMissed(worker: Worker, run: Runner): Promise<void> {
   }
 }
 
-/** Lists a project's open workers and re-posts their pending wakes. */
+/** Lists a project's open workers, hands them to `leadChat` if given and re-posts their pending wakes. */
 export async function resumeWorkers(
   projectId: string,
   run: Runner,
+  { leadChat }: { leadChat?: string | null } = {},
 ): Promise<{ workers: Worker[]; wakes: Wake[] }> {
   const panes = await listPanes(run);
   const workers = (await openWorkers()).filter((w) => w.project_id === projectId);
+  // Saved before any wake is posted, so the records just read have no time to go stale.
+  for (const worker of workers) {
+    if (!leadChat || worker.lead_session_id === leadChat) continue;
+    worker.lead_session_id = leadChat;
+    await saveWorker(worker);
+  }
   const wakes: Wake[] = [];
   for (const worker of workers) {
     const pane = panes.find((p) => isWorkerPane(worker, p));
@@ -66,7 +73,7 @@ export async function resumeWorkers(
   return { workers, wakes };
 }
 
-/** Posts one wake. OpenCode keeps only the first message per id, so each outcome wakes once a round. */
+/** Posts one wake. OpenCode keeps only the first message per id, so each outcome wakes a chat once a round. */
 export async function wakeLead(
   { worker, outcome }: { worker: Worker; outcome: Outcome },
   run: Runner,
@@ -93,14 +100,16 @@ async function dueOutcome(worker: Worker, status: string | undefined): Promise<O
 
 /** Returns why the wake failed, or null. */
 async function postWake(worker: Worker, outcome: Outcome, run: Runner): Promise<string | null> {
-  const { id, round } = worker;
+  const { id, round, lead_session_id } = worker;
   const r = await run("opencode", [
     "api",
     "post",
-    `/api/session/${worker.lead_session_id}/synthetic`,
+    `/api/session/${lead_session_id}/synthetic`,
     "--data",
     JSON.stringify({
-      id: `msg_${id}_r${round}_${outcome}`.replace(/[^A-Za-z0-9_]/g, "_"),
+      // The chat is part of the id: after open moves a worker, the same wake goes to the new chat,
+      // and OpenCode would reject (409) an id the old chat already used.
+      id: `msg_${id}_${lead_session_id}_r${round}_${outcome}`.replace(/[^A-Za-z0-9_]/g, "_"),
       text: `[sheepdog] ${worker.role} ${id} (round ${round}) ${OUTCOMES[outcome]}. ` +
         `Its folder is ${workerDir(id)}. Decide the next step.`,
       description: "sheepdog wake",
