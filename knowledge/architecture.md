@@ -36,7 +36,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 - `prompted` in the record is false from before the agent starts (or a follow-up is sent) until Herdr has seen it act on the prompt; the hook skips such workers, as Herdr already reports a fresh agent as idle. The command then checks the live status once itself, to catch what the hook skipped.
 - Wakes go to the chat saved on the worker. `open` first saves the Lead chat it started, resumed or found running on every open worker of the project. Without a saved chat, the wake fails and is logged. The hook never changes a worker.
 - A Coder starts only on an unprotected branch, without uncommitted changes and with no other open Coder in the project. A Reviewer needs none of this and gets the uncommitted diff (`git diff HEAD`). A refused `start` creates nothing.
-- `start` saves the record before the agent runs and undoes everything if a step fails; `close` marks the worker closed before it touches the tab.
+- `start` saves the record before the agent runs and undoes everything if a step fails; `close` marks the worker closed before it touches the tab, so that the closing tab wakes nobody, and deletes the folder last.
 
 ## Herdr and OpenCode gotchas
 

@@ -164,7 +164,7 @@ Deno.test("sendFollowUp() refuses a working, waiting, vanished or closed worker"
     tools.panes = [];
     await assertRejects(() => send(tools, id), Error, "its agent is gone");
     await closeWorker(id, tools.run);
-    await assertRejects(() => send(tools, id), Error, "it is closed");
+    await assertRejects(() => send(tools, id), Error, `Unknown worker "${id}"`);
   }));
 
 Deno.test("sendFollowUp() that fails never counts the old report again, but still wakes for a late finish", () =>
@@ -192,7 +192,7 @@ Deno.test("sendFollowUp() that fails never counts the old report again, but stil
     assertEquals([retried.round, retried.fix_rounds], [3, 1]);
   }, { HERDR_PLUGIN_EVENT: "", HERDR_PLUGIN_EVENT_JSON: "" }));
 
-Deno.test("closeWorker() closes only its own tab, deletes the session and can be repeated", () =>
+Deno.test("closeWorker() closes only its own tab, deletes session and folder and can be repeated after a failure", () =>
   withState(async () => {
     const tools = new FakeTools();
     const { id } = await start(tools);
@@ -204,11 +204,23 @@ Deno.test("closeWorker() closes only its own tab, deletes the session and can be
     assertEquals((await readWorker(id)).closed, false);
 
     tools.overrides["opencode api delete"] = { stdout: '{"_tag":"SessionNotFoundError"}' };
-    await closeWorker(id, tools.run);
+    assertEquals(await files(workerDir(id)), ["brief.md", "worker.json"]);
+    await draft(); // not a worker, so it stays
     await closeWorker(id, tools.run);
     assertEquals(tools.panes.map((p) => p.tab_id), ["w1:t9"]);
-    assertEquals((await readWorker(id)).closed, true);
-    assertEquals(await files(workerDir(id)), ["brief.md", "worker.json"]);
+    assertEquals(await files(join(stateDir(), "tasks")), ["draft-x.md"]);
+  }));
+
+Deno.test("closeWorker() marks the worker closed before it closes the tab", () =>
+  withState(async () => {
+    const tools = new FakeTools();
+    const { id } = await start(tools);
+    const closed: boolean[] = [];
+    tools.onCall = async (call) => {
+      if (call.startsWith("herdr tab close")) closed.push((await readWorker(id)).closed);
+    };
+    await closeWorker(id, tools.run);
+    assertEquals(closed, [true]);
   }));
 
 Deno.test("closeWorker() closes the session's pane, never another one with the saved pane id", () =>
@@ -222,9 +234,20 @@ Deno.test("closeWorker() closes the session's pane, never another one with the s
 
     assertEquals(await closeWorker(id, tools.run), null);
     assertEquals(tools.panes, [shell, neighbour]);
-
-    assertStringIncludes((await closeWorker(id, tools.run))!, "tab w1:t1 was left open");
-    Deno.env.set("HERDR_SOCKET_PATH", "/s2");
-    assertStringIncludes((await closeWorker(id, tools.run))!, "Herdr session at /s1");
-    assertEquals(tools.panes, [shell, neighbour]);
   }));
+
+Deno.test("closeWorker() deletes the folder even when it warns that the tab may still be open", async () => {
+  for (const [socket, warning] of [["/s1", "tab w1:t1 was left open"], ["/s2", "session at /s1"]]) {
+    await withState(async () => {
+      const tools = new FakeTools();
+      const { id } = await start(tools);
+      const shell = { pane_id: "w1:p1", tab_id: "w1:t1", agent_status: "unknown" };
+      tools.panes = [shell];
+      Deno.env.set("HERDR_SOCKET_PATH", socket);
+
+      assertStringIncludes((await closeWorker(id, tools.run))!, warning);
+      assertEquals(tools.panes, [shell]);
+      assertEquals(await files(join(stateDir(), "tasks")), []);
+    });
+  }
+});

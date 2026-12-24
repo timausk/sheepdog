@@ -63,7 +63,6 @@ export async function sendFollowUp(
   run: Runner,
 ): Promise<Worker> {
   const worker = await readWorker(id);
-  if (worker.closed) throw new Error(`Cannot send to "${id}": it is closed`);
   const text = await readBrief(file);
   const fix_rounds = worker.fix_rounds + (await readVerdict(id) === "finished" ? 1 : 0);
   if (fix_rounds > worker.fix_rounds && fix_rounds > MAX_FIX_ROUNDS && !ok) {
@@ -93,13 +92,14 @@ export async function sendFollowUp(
   return sent;
 }
 
-/** Deletes the session for good. Returns a warning if the tab may still be open, else null. */
+/** Deletes the session and the folder for good. Returns a warning if the tab may still be open, else null. */
 export async function closeWorker(id: string, run: Runner): Promise<string | null> {
   const worker = await readWorker(id);
   await saveWorker({ ...worker, closed: true }); // first, so closing the tab wakes nobody
   try {
     const warning = await closeTab(worker, run);
     await deleteSession(worker.session_id, run);
+    await Deno.remove(workerDir(id), { recursive: true });
     return warning;
   } catch (e) {
     await saveWorker(worker);

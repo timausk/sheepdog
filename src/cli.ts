@@ -43,7 +43,7 @@ lead and herdr:
                                  start a worker on the brief in its own tab
   sheepdog send <worker> <file> [--ok]
                                  send a follow-up; --ok allows a third fix round
-  sheepdog close <worker>        close the worker's tab and delete its session for good
+  sheepdog close <worker>        close the worker's tab, delete its session and folder for good
   sheepdog hook                  run a Herdr plugin hook
 
 env: SHEEPDOG_CONFIG overrides the config file path (default ${configPath()})

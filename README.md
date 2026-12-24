@@ -56,14 +56,14 @@ The Lead runs these; you rarely need them by hand.
 |---|---|
 | `sheepdog start <project> coder\|reviewer <brief-file>` | Start a worker on the brief in its own tab. |
 | `sheepdog send <worker> <file> [--ok]` | Send a follow-up to the same session; `--ok` allows a third fix round. |
-| `sheepdog close <worker>` | Close the tab and permanently delete the OpenCode session; the worker's folder stays. |
+| `sheepdog close <worker>` | Close the tab and permanently delete the OpenCode session and the worker's folder, including its reports. |
 | `sheepdog hook` | Herdr entry point; wakes the Lead when a worker needs attention. |
 
 ## Where things live
 
 - Config: `${XDG_CONFIG_HOME:-~/.config}/sheepdog/config.jsonc` (`project_roots`). `SHEEPDOG_CONFIG` overrides the path.
 - Project entries: `projects/` next to the config file, one `.jsonc` per project.
-- Machine state: `~/.local/state/sheepdog/`, with one folder per worker in `tasks/`.
+- Machine state: `~/.local/state/sheepdog/`, with one folder per worker in `tasks/` until it is closed.
 - Secrets never go into Sheepdog config; they stay in OpenCode auth, environment variables or the keychain.
 
 ## Development
