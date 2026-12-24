@@ -1,6 +1,13 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import { join } from "@std/path";
-import { pickModel, pickProject, setupPluginLink, suggestRoot, verifyHerdr } from "./cli.ts";
+import {
+  changeSetting,
+  pickModel,
+  pickProject,
+  setupPluginLink,
+  suggestRoot,
+  verifyHerdr,
+} from "./cli.ts";
 import type { Project } from "./project/config.ts";
 import type { Result, Runner } from "./run.ts";
 
@@ -196,4 +203,20 @@ Deno.test("pickModel() without fzf takes a listed number, a typed model or an em
   assertEquals(await pick(["p/a", "p/b"], "x/y"), "x/y");
   assertEquals(await pick(["p/a", "p/b"], ""), null);
   assertEquals(await pick([], "x/y"), "x/y");
+});
+
+Deno.test("changeSetting() changes only the picked setting and nothing after a cancel", async () => {
+  const old = project("/r/api", "api");
+  const change = async (...replies: string[]) => {
+    const { ask } = answers(...replies);
+    const fzf = () => Promise.resolve(null);
+    const listModels = () => Promise.resolve(["p/m", "p/n"]);
+    return (await changeSetting(old, { ask, fzf, listModels }))?.project;
+  };
+
+  assertEquals(await change("1", "just check"), { ...old, checks: "just check" });
+  assertEquals(await change("1", ""), { ...old, checks: "" });
+  assertEquals(await change("3", "2"), { ...old, models: { ...old.models, coder: "p/n" } });
+  assertEquals(await change(""), undefined);
+  assertEquals(await change("3", ""), undefined);
 });

@@ -10,7 +10,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 
 | Module | Role |
 |---|---|
-| `src/cli.ts` | argument dispatch, prompts (`ask()` reads stdin lines, so answers can be piped), `setup`, `project add`, `open`, `models`, `hook` |
+| `src/cli.ts` | argument dispatch, prompts (`ask()` reads stdin lines, so answers can be piped), `setup`, `project add`, `open`, `config`, `hook` |
 | `plugin/` | Herdr plugin manifest (`sheepdog.hook`) and shim resolving the checkout's `bin/sheepdog hook` |
 | `src/project/config.ts` | config pointer, projects directory, state directory, project entries |
 | `src/project/identity.ts` | project name rule and name resolution |

@@ -35,7 +35,7 @@ const USAGE = `usage:
   sheepdog project add <path>    register an existing directory as a project
   sheepdog open [project]        open the project's Herdr workspace and start its Lead
                                  (default: the project of the current folder)
-  sheepdog models [project]      change the model of the Lead, Coder or Reviewer
+  sheepdog config [project]      change the checks command or the model of one role
                                  (default: the project of the current folder)
 
 lead and herdr:
@@ -57,7 +57,7 @@ export async function main(args: string[]): Promise<number> {
     return await projectAdd(arg).then(() => 0);
   }
   if (cmd === "open") return await open(sub);
-  if (cmd === "models") return await changeModel(sub).then(() => 0);
+  if (cmd === "config") return await changeConfig(sub).then(() => 0);
   if (cmd === "start") return await start(sub, arg, args[3]);
   if (cmd === "send") {
     const [worker, file] = args.slice(1).filter((a) => a !== "--ok");
@@ -147,6 +147,21 @@ export async function pickModel(
     : models;
   const question = `Model for ${role}${current ? ` [${current}]` : ""}`;
   return await pick(question, options, { ...prompts, typed: /^[^/\s]+\/\S+$/ });
+}
+
+type Setting = "checks" | Role;
+type Change = { project: Project; message: string };
+
+/** Asks for one setting and its new value; saves nothing, and returns null when nothing changed. */
+export async function changeSetting(
+  project: Project,
+  prompts: Prompts & { listModels: () => Promise<string[]> },
+): Promise<Change | null> {
+  const setting = await pickSetting(project, prompts);
+  if (!setting) return null;
+  return setting === "checks"
+    ? await changeChecks(project, prompts.ask)
+    : await changeModel(project, setting, prompts);
 }
 
 async function setup(): Promise<number> {
@@ -357,19 +372,16 @@ async function pick(
   }
 }
 
-async function changeModel(query: string | undefined): Promise<void> {
+async function changeConfig(query: string | undefined): Promise<void> {
   const project = await projectOrCurrent(query);
   if (!project) return;
-  const role = await pickRole(project);
-  const model = role &&
-    await pickModel(role, await listModels(), { current: project.models[role], ask, fzf });
-  if (!role || !model || model === project.models[role]) {
+  const change = await changeSetting(project, { ask, fzf, listModels });
+  if (!change) {
     console.log(`${project.name}: nothing changed`);
     return;
   }
-  await saveProject({ ...project, models: { ...project.models, [role]: model } });
-  const effect = role === "lead" ? "only in a new Lead chat" : `the next time a ${role} starts`;
-  console.log(`${project.name}: ${role} now uses ${model}; takes effect ${effect}`);
+  await saveProject(change.project);
+  console.log(`${project.name}: ${change.message}`);
 }
 
 /** The project meant by `query`, else the one of the current folder; null when the user declines `project add`. */
@@ -386,10 +398,39 @@ async function projectOrCurrent(query: string | undefined): Promise<Project | nu
   return project;
 }
 
-async function pickRole(project: Project): Promise<Role | null> {
-  const rows = ROLES.map((role) => `${role.padEnd(8)}  ${project.models[role]}`);
-  const row = await pick(`Role to change in ${project.name}`, rows, { ask, fzf });
-  return row === null ? null : ROLES[rows.indexOf(row)];
+async function pickSetting(project: Project, prompts: Prompts): Promise<Setting | null> {
+  const settings: Setting[] = ["checks", ...ROLES];
+  const rows = settings.map((setting) => {
+    const value = setting === "checks" ? project.checks || "none" : project.models[setting];
+    return `${setting.padEnd(8)}  ${value}`;
+  });
+  const row = await pick(`Setting to change in ${project.name}`, rows, prompts);
+  return settings.find((setting) => row?.startsWith(`${setting} `)) ?? null;
+}
+
+async function changeChecks(project: Project, ask: Ask): Promise<Change | null> {
+  const checks = await ask("New checks command (empty = no checks)");
+  if (checks === project.checks) return null;
+  const now = checks ? `checks command is now \`${checks}\`` : "now has no checks";
+  return {
+    project: { ...project, checks },
+    message: `${now}; takes effect the next time a Coder starts`,
+  };
+}
+
+async function changeModel(
+  project: Project,
+  role: Role,
+  { listModels, ...prompts }: Prompts & { listModels: () => Promise<string[]> },
+): Promise<Change | null> {
+  const current = project.models[role];
+  const model = await pickModel(role, await listModels(), { current, ...prompts });
+  if (!model || model === current) return null;
+  const effect = role === "lead" ? "only in a new Lead chat" : `the next time a ${role} starts`;
+  return {
+    project: { ...project, models: { ...project.models, [role]: model } },
+    message: `${role} now uses ${model}; takes effect ${effect}`,
+  };
 }
 
 async function open(query: string | undefined): Promise<number> {
