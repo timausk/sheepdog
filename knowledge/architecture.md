@@ -14,7 +14,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 | `plugin/` | Herdr plugin manifest (`sheepdog.hook`) and shim resolving the checkout's `bin/sheepdog hook` |
 | `src/project/config.ts` | config pointer, projects directory, state directory, project entries |
 | `src/project/identity.ts` | project name rule and name resolution |
-| `src/herdr/open.ts` | Herdr helpers (`herdr()`, `findWorkspace()`) and `openLead()` |
+| `src/herdr/open.ts` | Herdr helpers (`herdr()`, `findWorkspace()`), `openLead()` and `runLeadHere()` |
 | `src/herdr/branch.ts` | `protectedBranchReason()`: refuses a protected, default or detached branch |
 | `src/herdr/plugin.ts` | `ensurePluginLinked()`: the `setup` link |
 | `src/opencode/agents.ts` | `ensureAgentsLinked()`: the `setup` link of this checkout's `agents/` into `~/.config/opencode/agents/sheepdog` (or under `$XDG_CONFIG_HOME` if set); never overwrites |
@@ -24,7 +24,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 | `src/worker/hook.ts` | `hook` subcommand: status events and startup |
 | `src/worker/testing.ts` | fake Herdr/OpenCode/git and temp state for the worker tests |
 | `src/fzf.ts` | optional fzf picker; without a terminal or fzf, `pick()` in `cli.ts` shows a numbered list. `ask()` must not read ahead on stdin, or it swallows the first keys meant for fzf |
-| `src/run.ts` | `Runner`: every Herdr/OpenCode/git call goes through it; tests pass a fake |
+| `src/run.ts` | `Runner`: every Herdr/OpenCode/git call goes through it, except the OpenCode that `runLeadHere()` shows in the user's terminal; tests pass a fake |
 
 ## Event pipeline
 
@@ -34,7 +34,7 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 - Outcomes (`wake.ts`): `finished`, `blocked`, `popup`, `stopped` (settled without a verdict) and, on startup, `gone`. Startup statuses are restored metadata and never count as completion.
 - The wake id is worker, Lead chat, round and outcome. OpenCode keeps the first message per id, so a repeated event is harmless, and answers 409 to an id used in another session, hence the chat. A second popup in one round is not announced.
 - `prompted` in the record is false from before the agent starts (or a follow-up is sent) until Herdr has seen it act on the prompt; the hook skips such workers, as Herdr already reports a fresh agent as idle. The command then checks the live status once itself, to catch what the hook skipped.
-- Wakes go to the chat saved on the worker. `open` first saves the Lead chat it started, resumed or found running on every open worker of the project; if Herdr reports no chat for a running Lead, the saved one stays. Without a saved chat, the wake fails and is logged. The hook never changes a worker.
+- Wakes go to the chat saved on the worker. `open` first saves the Lead chat it started, resumed or found running on every open worker of the project. Without a saved chat, the wake fails and is logged. The hook never changes a worker.
 - A Coder starts only on an unprotected branch, without uncommitted changes and with no other open Coder in the project. A Reviewer needs none of this and gets the uncommitted diff (`git diff HEAD`). A refused `start` creates nothing.
 - `start` saves the record before the agent runs and undoes everything if a step fails; `close` marks the worker closed before it touches the tab.
 
@@ -55,10 +55,10 @@ Deno + TypeScript, std library only. Entry `bin/sheepdog` (sh, resolves symlinks
 ## `open` reuse logic
 
 - Workspace = `herdr workspace list` entry whose `label` equals the project name; if none, create one with that label and rename its first tab `Lead`.
-- Running Lead = `herdr agent get lead-<workspace_id>` reporting an `opencode` agent; reuse it and its pane.
-- Otherwise the first pane of the workspace's `Lead` tab (create that tab if missing); resume the newest Lead session for the project path, else create one, then start the Lead agent there. The session follows the project, so it survives a closed workspace.
+- A running Lead is recognised by the `Lead` tab and a `sheepdog/lead` chat in it, however it was started, not by its agent name.
+- Otherwise the newest Lead session for the project path is resumed, else one is created. The session follows the project, so it survives a closed workspace.
 
 Known risks:
 - Renaming a project workspace label by hand makes `open` create a new workspace rather than reuse the renamed one.
 - Herdr workspace ids increase within a server's lifetime (a closed `w1` is not reused); [unverified] whether they stay unique across a server restart.
-- `sheepdog open` still uses the `lead-<workspace_id>` agent name to see whether a Lead is already running (out of scope for the session-based wake).
+- A running Lead whose tab was renamed, or which was moved to another tab, is not found: `open` creates a new Lead tab, and Herdr may refuse the agent name as taken.

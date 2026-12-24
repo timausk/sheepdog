@@ -16,7 +16,7 @@ import {
 } from "./project/config.ts";
 import { projectContaining, projectName, resolveProject } from "./project/identity.ts";
 import { fzf } from "./fzf.ts";
-import { openLead } from "./herdr/open.ts";
+import { openLead, runLeadHere } from "./herdr/open.ts";
 import { ensurePluginLinked, PLUGIN_ID } from "./herdr/plugin.ts";
 import { ensureAgentsLinked } from "./opencode/agents.ts";
 import type { Runner } from "./run.ts";
@@ -33,7 +33,8 @@ const AGENTS_DIR = join(REPO_DIR, "agents");
 const USAGE = `usage:
   sheepdog setup                 create config and verify Herdr/OpenCode (safe to re-run)
   sheepdog project add <path>    register an existing directory as a project
-  sheepdog open <project>        open the project's Herdr workspace and start its Lead
+  sheepdog open [project]        open the project's Herdr workspace and start its Lead
+                                 (default: the project of the current folder)
   sheepdog models [project]      change the model of the Lead, Coder or Reviewer
                                  (default: the project of the current folder)
 
@@ -55,7 +56,7 @@ export async function main(args: string[]): Promise<number> {
   if (cmd === "project" && sub === "add") {
     return await projectAdd(arg).then(() => 0);
   }
-  if (cmd === "open") return await open(sub).then(() => 0);
+  if (cmd === "open") return await open(sub);
   if (cmd === "models") return await changeModel(sub).then(() => 0);
   if (cmd === "start") return await start(sub, arg, args[3]);
   if (cmd === "send") {
@@ -357,7 +358,7 @@ async function pick(
 }
 
 async function changeModel(query: string | undefined): Promise<void> {
-  const project = await projectForModels(query);
+  const project = await projectOrCurrent(query);
   if (!project) return;
   const role = await pickRole(project);
   const model = role &&
@@ -371,14 +372,15 @@ async function changeModel(query: string | undefined): Promise<void> {
   console.log(`${project.name}: ${role} now uses ${model}; takes effect ${effect}`);
 }
 
-async function projectForModels(query: string | undefined): Promise<Project | null> {
+/** The project meant by `query`, else the one of the current folder; null when the user declines `project add`. */
+async function projectOrCurrent(query: string | undefined): Promise<Project | null> {
   const projects = await readProjects();
   if (query) return await pickProject(query, { projects, ask, add: projectAdd });
   const cwd = await Deno.realPath(Deno.cwd());
   const project = projectContaining(cwd, projects);
   if (!project) {
     throw new Error(
-      `Cannot find a registered project for "${cwd}": usage is \`sheepdog models [project]\``,
+      `Cannot find a registered project for "${cwd}": pass a project name or path`,
     );
   }
   return project;
@@ -390,13 +392,9 @@ async function pickRole(project: Project): Promise<Role | null> {
   return row === null ? null : ROLES[rows.indexOf(row)];
 }
 
-async function open(query: string | undefined): Promise<void> {
-  if (!query) {
-    throw new Error("Missing project: usage is `sheepdog open <project>`");
-  }
-  const projects = await readProjects();
-  const project = await pickProject(query, { projects, ask, add: projectAdd });
-  if (!project) return;
+async function open(query: string | undefined): Promise<number> {
+  const project = await projectOrCurrent(query);
+  if (!project) return 0;
 
   const m = await openLead(project, { run });
   const lead = describeLead(project, m);
@@ -415,6 +413,7 @@ async function open(query: string | undefined): Promise<void> {
         : `woke the Lead for ${worker}: ${outcome}`,
     );
   }
+  return m.here ? await runLeadHere(project, m) : 0; // last, as it returns only when OpenCode exits
 }
 
 async function start(query?: string, role?: string, briefFile?: string): Promise<number> {

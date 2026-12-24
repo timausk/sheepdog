@@ -43,7 +43,7 @@ Then run `sheepdog setup` once.
 |---|---|
 | `sheepdog setup` | Configure Sheepdog and link its plugin and agents. |
 | `sheepdog project add <path>` | Register a directory and choose checks/models. Checks are optional; rerun it to add them later. |
-| `sheepdog open <project>` | Open the workspace, start/resume the Lead, and re-post pending wakes. |
+| `sheepdog open [project]` | Open the workspace, start/resume the Lead, and re-post pending wakes; defaults to the project of the current folder. |
 | `sheepdog models [project]` | Change the model of the Lead, Coder or Reviewer; defaults to the project of the current folder. |
 
 Run `sheepdog open` inside Herdr (or with `HERDR_SESSION` set) so it targets the right Herdr server.

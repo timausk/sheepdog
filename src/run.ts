@@ -1,4 +1,5 @@
-// Every external command (git, herdr, opencode) goes through a Runner; only the interactive fzf does not.
+// Every external command (git, herdr, opencode) goes through a Runner; only the interactive ones (fzf, the
+// Lead in the user's own terminal) do not.
 
 /** Exit code and decoded output of one command; a missing command is code 127. */
 export type Result = { code: number; stdout: string; stderr: string };
