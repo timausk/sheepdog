@@ -3,6 +3,7 @@ import { join } from "@std/path";
 import {
   changeSetting,
   pickModel,
+  pickModels,
   pickProject,
   setupPluginLink,
   suggestRoot,
@@ -203,6 +204,31 @@ Deno.test("pickModel() without fzf takes a listed number, a typed model or an em
   assertEquals(await pick(["p/a", "p/b"], "x/y"), "x/y");
   assertEquals(await pick(["p/a", "p/b"], ""), null);
   assertEquals(await pick([], "x/y"), "x/y");
+});
+
+Deno.test("pickModels() asks to retry a role without a model, keeps earlier picks and aborts on n", async () => {
+  const fzf = () => Promise.resolve(null);
+  const listModels = () => Promise.resolve(["p/a", "p/b"]);
+  const retry = "No model for coder. Try again? (Y/n)";
+
+  const { ask, asked } = answers("1", "", "", "", "y", "2", "1");
+  assertEquals(await pickModels(undefined, { ask, fzf, listModels }), {
+    lead: "p/a",
+    coder: "p/b",
+    reviewer: "p/a",
+  });
+  assertEquals(asked.filter((q) => q.startsWith("No model")), [retry, retry]);
+
+  await assertRejects(
+    () => pickModels(undefined, { ask: answers("1", "", "n").ask, fzf, listModels }),
+    Error,
+    "Cannot register project: no model picked for coder",
+  );
+
+  const old = project("/r/api", "api");
+  const kept = answers();
+  assertEquals(await pickModels(old, { ask: kept.ask, fzf, listModels }), old.models);
+  assertEquals(kept.asked.length, 3); // one picker per role, no retry question
 });
 
 Deno.test("changeSetting() changes only the picked setting and nothing after a cancel", async () => {

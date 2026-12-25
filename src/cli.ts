@@ -149,6 +149,30 @@ export async function pickModel(
   return await pick(question, options, { ...prompts, typed: /^[^/\s]+\/\S+$/ });
 }
 
+/**
+ * Asks for the model of every role; picking nothing keeps the one from `old`. Without one it asks
+ * before retrying, as fzf reports Esc and Ctrl-C alike, and throws when the user declines.
+ */
+export async function pickModels(
+  old: Project | undefined,
+  { listModels, ...prompts }: Prompts & { listModels: () => Promise<string[]> },
+): Promise<Record<Role, string>> {
+  const models = await listModels();
+  const picked = {} as Record<Role, string>;
+  for (const role of ROLES) {
+    const current = old?.models[role];
+    let model = await pickModel(role, models, { current, ...prompts }) ?? current;
+    while (!model) {
+      if (/^n/i.test(await prompts.ask(`No model for ${role}. Try again? (Y/n)`))) {
+        throw new Error(`Cannot register project: no model picked for ${role}`);
+      }
+      model = await pickModel(role, models, prompts) ?? undefined;
+    }
+    picked[role] = model;
+  }
+  return picked;
+}
+
 type Setting = "checks" | Role;
 type Change = { project: Project; message: string };
 
@@ -323,7 +347,7 @@ async function projectAdd(dir: string | undefined): Promise<Project> {
     id: path,
     name,
     checks: await askForChecksCommand(old?.checks),
-    models: await pickModels(old),
+    models: await pickModels(old, { ask, fzf, listModels }),
     tracker: null,
   };
   console.log(`registered ${name}: ${await saveProject(project)}`);
@@ -334,18 +358,6 @@ async function askForChecksCommand(fallback?: string): Promise<string> {
   const checks = await ask("Checks command (e.g. `just check`)", fallback);
   if (!checks) console.log("this project has no checks");
   return checks;
-}
-
-async function pickModels(old?: Project): Promise<Record<Role, string>> {
-  const models = await listModels();
-  const picked = {} as Record<Role, string>;
-  for (const role of ROLES) {
-    const current = old?.models[role];
-    const model = await pickModel(role, models, { current, ask, fzf }) ?? current;
-    if (!model) throw new Error(`Cannot register project: no model picked for ${role}`);
-    picked[role] = model;
-  }
-  return picked;
 }
 
 async function listModels(): Promise<string[]> {
